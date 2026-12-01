@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.text.ParseException;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Locale;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -53,7 +54,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void sendEmailOtp(SendOtpRequest request) {
-        String email = request.getEmail();
+        String email = normalizeEmail(request.getEmail());
 
         if (userRepository.existsByEmail(email)) {
             throw new AppException(ErrorCode.EMAIL_EXISTED);
@@ -69,7 +70,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public UserResponse register(RegisterRequest request) {
-        String email = request.getEmail();
+        String email = normalizeEmail(request.getEmail());
 
         if (userRepository.existsByEmail(email)) {
             throw new AppException(ErrorCode.EMAIL_EXISTED);
@@ -90,6 +91,7 @@ public class AuthServiceImpl implements AuthService {
         Role buyerRole = roleRepository.getRequiredSystemRole(Constants.ROLE_BUYER);
 
         User user = userMapper.toUser(request);
+        user.setEmail(email);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setRoles(new HashSet<>(Collections.singletonList(buyerRole)));
         user.setIsActive(true);
@@ -101,7 +103,7 @@ public class AuthServiceImpl implements AuthService {
     public TokenResponse login(LoginRequest request, String userAgent) {
         String identifier = request.getIdentifier();
 
-        User user = userRepository.findByEmailOrPhone(identifier, identifier)
+        User user = userRepository.findByEmailOrPhone(normalizeEmail(identifier), identifier.trim())
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_CREDENTIALS));
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
@@ -113,6 +115,10 @@ public class AuthServiceImpl implements AuthService {
         }
 
         return sessionService.createSessionAndGenerateTokens(user, userAgent);
+    }
+
+    private static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     @Override

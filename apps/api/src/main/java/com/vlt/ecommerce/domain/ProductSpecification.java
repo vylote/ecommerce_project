@@ -40,6 +40,6 @@ public class ProductSpecification {
     @JoinColumn(name = "specification_id", nullable = false)
     private Specification specification;
 
-    @Column(name = "custom_value", length = 255)
+    @Column(name = "custom_value")
     private String customValue;
 }

@@ -17,7 +17,7 @@ import com.vlt.ecommerce.service.dto.response.UserResponse;
 @Mapper(componentModel = "spring", uses = {RoleMapper.class})
 public interface UserMapper {
     @BeanMapping(ignoreByDefault = true)
-    @Mapping(target = "email", source = "email")
+    @Mapping(target = "email", ignore = true)
     @Mapping(target = "fullName", source = "fullName", qualifiedByName = "trimRegistrationField")
     @Mapping(target = "phone", source = "phone", qualifiedByName = "trimRegistrationField")
     User toUser(RegisterRequest request);

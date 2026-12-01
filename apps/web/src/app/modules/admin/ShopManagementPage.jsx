@@ -1,3 +1,4 @@
+import AdminTable from "./components/AdminTable";
 import Pagination from "../../shared/components/Pagination";
 import SearchField from "../../shared/ui/SearchField";
 import Dialog from "../../shared/ui/Dialog";
@@ -250,20 +251,20 @@ export default function ShopManagementPage() {
       {/* 4. SHOPS DATA TABLE */}
       <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-gray-600">
-            <thead className="bg-gray-50 border-b border-gray-200 text-gray-700 font-semibold text-xs uppercase tracking-wider">
+          <AdminTable className="text-sm text-gray-600">
+            <thead className="text-gray-700 font-semibold text-xs uppercase tracking-wider">
               <tr>
                 <th className="py-3.5 px-4">Gian hàng (Shop)</th>
                 <th className="py-3.5 px-4">Chủ sở hữu (Seller)</th>
-                <th className="py-3.5 px-4 text-center">Đánh giá</th>
-                <th className="py-3.5 px-4 text-center">Sản phẩm</th>
+                <th className="py-3.5 px-4">Đánh giá</th>
+                <th className="py-3.5 px-4">Sản phẩm</th>
                 <th className="py-3.5 px-4">Ngành hàng</th>
                 <th className="py-3.5 px-4">Ngày tham gia</th>
-                <th className="py-3.5 px-4 text-center">Trạng thái</th>
-                <th className="py-3.5 px-4 text-center">Hành động</th>
+                <th className="py-3.5 px-4">Trạng thái</th>
+                <th className="py-3.5 px-4">Hành động</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody>
               {loading ? (
                 <tr>
                   <td colSpan="8" className="py-12 text-center text-gray-400">
@@ -430,7 +431,7 @@ export default function ShopManagementPage() {
                 ))
               )}
             </tbody>
-          </table>
+          </AdminTable>
         </div>
 
         <Pagination

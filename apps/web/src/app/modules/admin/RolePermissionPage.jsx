@@ -1,3 +1,4 @@
+import AdminTable from "./components/AdminTable";
 import { ROLE_ADMIN, ROLE_BUYER, ROLE_SELLER } from "../../shared/constants";
 import FormInput from "../../shared/ui/FormInput";
 import Dialog from "../../shared/ui/Dialog";
@@ -569,16 +570,16 @@ export default function RolePermissionPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="table table-sm w-full">
-              <thead className="bg-gray-50 text-gray-600 text-xs uppercase">
+            <AdminTable className="table table-sm">
+              <thead className="text-gray-600 text-xs uppercase">
                 <tr>
                   <th className="w-12">#</th>
                   <th>Mã Quyền hạn (Permission Name)</th>
                   <th>Mô tả chi tiết</th>
-                  <th className="w-24 text-right">Thao tác</th>
+                  <th className="w-24">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-xs">
+              <tbody className="text-xs">
                 {filteredPermissions.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="text-center py-8 text-gray-400">
@@ -617,7 +618,7 @@ export default function RolePermissionPage() {
                   ))
                 )}
               </tbody>
-            </table>
+            </AdminTable>
           </div>
 
           {/* Phân trang Permissions */}
@@ -661,17 +662,17 @@ export default function RolePermissionPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="table table-sm w-full">
-              <thead className="bg-gray-50 text-gray-600 text-xs uppercase">
+            <AdminTable className="table table-sm">
+              <thead className="text-gray-600 text-xs uppercase">
                 <tr>
                   <th>Người dùng</th>
                   <th>Số điện thoại</th>
                   <th>Vai trò hiện tại</th>
                   <th>Trạng thái</th>
-                  <th className="w-32 text-right">Phân quyền</th>
+                  <th className="w-32">Phân quyền</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-xs">
+              <tbody className="text-xs">
                 {filteredUsers.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="text-center py-8 text-gray-400">
@@ -737,7 +738,7 @@ export default function RolePermissionPage() {
                   })
                 )}
               </tbody>
-            </table>
+            </AdminTable>
           </div>
 
           {/* Phân trang User-Roles */}
