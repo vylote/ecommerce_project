@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { X } from "lucide-react";
 import { useI18n } from "../../../i18n";
 
 const widths = { sm: "max-w-sm", md: "max-w-md", lg: "max-w-lg", xl: "max-w-2xl" };
@@ -11,6 +12,7 @@ export default function Dialog({
   closeOnBackdrop = false,
   initialFocusRef,
   centered = false,
+  iconClose = false,
   children,
 }) {
   const { t } = useI18n();
@@ -61,8 +63,14 @@ export default function Dialog({
     >
       <div className="flex items-center justify-between gap-4 border-b border-base-300 bg-base-200 px-6 py-4">
         <h2 id={titleId} className="min-w-0 break-words font-bold">{title}</h2>
-        <button type="button" onClick={requestClose} disabled={busy} className="btn btn-sm btn-ghost">
-          {t("auth.close")}
+        <button
+          type="button"
+          onClick={requestClose}
+          disabled={busy}
+          aria-label={t("auth.close")}
+          className="btn btn-sm btn-ghost"
+        >
+          {iconClose ? <X size={18} aria-hidden="true" /> : t("auth.close")}
         </button>
       </div>
       {children}

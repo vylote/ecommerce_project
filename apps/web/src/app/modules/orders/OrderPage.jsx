@@ -1,16 +1,18 @@
 import openZalopayPayment from "../checkout/openZalopayPayment";
 import FilterTabs from "../../shared/ui/FilterTabs";
-import { NEW_NOTIFICATION_EVENT, ORDER_UPDATED_EVENT } from "../../shared/constants";
+import { CART_UPDATED_EVENT, NEW_NOTIFICATION_EVENT, ORDER_UPDATED_EVENT } from "../../shared/constants";
 import useReloadableRequest from "../../shared/hooks/useReloadableRequest";
 import Pagination from "../../shared/components/Pagination";
 import { useState, useEffect, useCallback } from "react";
 import toast from "react-hot-toast";
+import { useNavigate } from "react-router-dom";
 import api from "../../config/api";
 import Navbar from "../../shared/components/Navbar";
 import ConfirmDialog from "../../shared/components/ConfirmDialog";
 import { Search } from "lucide-react";
 import PurchaseOrderCard from "./PurchaseOrderCard";
 import ReviewModal from "./ReviewModal";
+import { canReviewOrderItem } from "./orderReviewEligibility";
 import ProfileSidebar from "../account/profile/ProfileSidebar";
 import { useI18n } from "../../../i18n";
 
@@ -31,6 +33,7 @@ async function fetchOrderPage(params, signal) {
 
 export default function OrdersPage() {
   const { t } = useI18n();
+  const navigate = useNavigate();
 
   const [orders, setOrders] = useState([]);
   const [page, setPage] = useState(1);
@@ -39,12 +42,13 @@ export default function OrdersPage() {
   const [loadError, setLoadError] = useState(false);
   const [activeTab, setActiveTab] = useState("ALL");
   const [processingId, setProcessingId] = useState(null);
+  const [repurchasing, setRepurchasing] = useState(false);
 
   // State cho dialog xác nhận (thay cho window.confirm)
   const [confirmState, setConfirmState] = useState(null);
 
   // State cho Đánh giá sản phẩm
-  const [reviewOrder, setReviewOrder] = useState(null);
+  const [reviewTarget, setReviewTarget] = useState(null);
 
   const tabs = [
     { value: "ALL", label: t("order.tabs.all") },
@@ -151,7 +155,13 @@ export default function OrdersPage() {
   const completeOrderRequest = async (orderId) => {
     try {
       setProcessingId(orderId);
-      await api.patch(`/orders/${orderId}/complete`);
+      const { data } = await api.patch(`/orders/${orderId}/complete`);
+      const completedOrder = data.result;
+      const reviewableItems = completedOrder?.items?.filter(canReviewOrderItem) ?? [];
+      const itemsByProduct = new Map(reviewableItems.map((item) => [item.productId, item]));
+      if (itemsByProduct.size > 0) {
+        setReviewTarget({ orderId, items: [...itemsByProduct.values()] });
+      }
       toast.success(t("order.complete_success") || "Đã xác nhận hoàn tất đơn hàng");
       fetchOrders();
     } catch (error) {
@@ -162,6 +172,58 @@ export default function OrdersPage() {
       setProcessingId(null);
     }
   };
+
+  function handleReviewSuccess(orderId, productId) {
+    setOrders((previous) => previous.map((order) =>
+      order.id === orderId
+        ? {
+            ...order,
+            reviewed: true,
+            items: order.items.map((item) =>
+              item.productId === productId ? { ...item, reviewed: true, reviewable: false } : item
+            ),
+          }
+        : order
+    ));
+  }
+
+  async function repurchaseOrder(order) {
+    if (repurchasing || !order.items?.length) return;
+
+    setRepurchasing(true);
+    try {
+      let addedCount = 0;
+      let errorMessage;
+      // Add sequentially because the cart endpoint merges quantities into existing lines.
+      for (const item of order.items) {
+        if (!item.productId) continue;
+        try {
+          await api.post("/cart/items", {
+            productId: item.productId,
+            specificProductId: item.specificProductId ?? undefined,
+            quantity: item.quantity,
+          });
+          addedCount += 1;
+        } catch (error) {
+          errorMessage ??= error.response?.data?.message;
+        }
+      }
+
+      if (addedCount === 0) {
+        toast.error(errorMessage || t("order.repurchase_error"));
+        return;
+      }
+      if (addedCount === order.items.length) {
+        toast.success(t("order.repurchase_success"));
+      } else {
+        toast.error(t("order.repurchase_partial"));
+      }
+      window.dispatchEvent(new Event(CART_UPDATED_EVENT));
+      navigate("/cart");
+    } finally {
+      setRepurchasing(false);
+    }
+  }
 
   const handleCancel = (orderId) => {
     setConfirmState({
@@ -254,7 +316,9 @@ export default function OrdersPage() {
                   onPay={payWithZalopay}
                   onCancel={handleCancel}
                   onComplete={handleComplete}
-                  onReview={setReviewOrder}
+                  onReview={(orderId, item) => setReviewTarget({ orderId, items: [item] })}
+                  onRepurchase={repurchaseOrder}
+                  repurchasing={repurchasing}
                 />
               ))}
             </div>
@@ -271,12 +335,14 @@ export default function OrdersPage() {
         onClose={() => setConfirmState(null)}
       />
 
-      <ReviewModal 
-        isOpen={!!reviewOrder}
-        onClose={() => setReviewOrder(null)}
-        order={reviewOrder}
-        onSuccess={fetchOrders}
-      />
+      {reviewTarget && !confirmState && (
+        <ReviewModal
+          orderId={reviewTarget.orderId}
+          items={reviewTarget.items}
+          onClose={() => setReviewTarget(null)}
+          onSuccess={handleReviewSuccess}
+        />
+      )}
     </div>
   );
 }
