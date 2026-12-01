@@ -36,6 +36,7 @@ public class OrderController {
     OrderService orderService;
     OrderAnalyticsService orderAnalyticsService;
 
+    // TODO CHECKOUT: Quyền đặt hàng và kiểm tra dữ liệu POST /orders.
     @PostMapping
     @PreAuthorize("hasAuthority('ORDER_CREATE')")
     public ApiResponse<List<OrderResponse>> createOrders(@RequestBody @Valid OrderRequest request) {

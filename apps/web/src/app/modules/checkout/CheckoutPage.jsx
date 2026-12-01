@@ -46,6 +46,7 @@ export default function CheckoutPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  // TODO CHECKOUT: Nhận các dòng Detail đã chọn từ giỏ hàng.
   const selectedCartItems = location.state?.selectedItems ?? EMPTY_CART_ITEMS;
 
   const [addresses, setAddresses] = useState([]);
@@ -75,6 +76,7 @@ export default function CheckoutPage() {
     }
   }, [selectedCartItems, navigate]);
 
+  // TODO CHECKOUT: Nạp địa chỉ nhận hàng cho phần Master.
   const loadAddresses = useCallback(async (signal) => {
     const response = await api.get("/addresses", { signal });
     if (signal.aborted) return;
@@ -88,7 +90,7 @@ export default function CheckoutPage() {
     () => toast.error("Không thể tải danh sách địa chỉ!"),
   );
 
-  // HÀM XỬ LÝ THÊM ĐỊA CHỈ MỚI TẠI CHỖ
+  // TODO CHECKOUT: Thêm địa chỉ và chọn địa chỉ mới ngay trong form.
   const handleAddNewAddress = async (e) => {
     e.preventDefault();
     setAddingAddress(true);
@@ -142,6 +144,7 @@ export default function CheckoutPage() {
   const grandTotal = totalItemsAmount + totalShippingFee - coinDiscount;
   const selectedAddress = addresses.find((a) => a.id === selectedAddressId);
 
+  // TODO CHECKOUT: Gửi yêu cầu tạo đơn, sau đó thiết lập thanh toán cho từng đơn.
   const handlePlaceOrder = async () => {
     if (!selectedAddressId) {
       toast.error("Vui lòng chọn hoặc thêm địa chỉ nhận hàng!");

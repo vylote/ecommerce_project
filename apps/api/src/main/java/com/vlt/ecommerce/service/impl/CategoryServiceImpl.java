@@ -86,6 +86,7 @@ public class CategoryServiceImpl implements CategoryService {
         return categoryMapper.toCategoriesResponse(parents);
     }
 
+    // TODO CATEGORY_UPDATE: Kiểm tra slug và danh mục cha trước khi lưu.
     @Override
     public CategoryResponse update(CategoryRequest request, Long id) {
         Category category = categoryRepository.findById(id)

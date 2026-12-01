@@ -28,6 +28,7 @@ public interface OrderItemMapper {
 
     List<OrderItemResponse> toOrderItemResponses(List<OrderItem> orderItems);
 
+    // TODO CHECKOUT: Tạo dòng Detail, chọn đơn giá và tính thành tiền.
     default OrderItem toOrderItem(Order order, CartItem cartItem) {
         Product product = cartItem.getProduct();
         SpecificProduct variant = cartItem.getSpecificProduct();

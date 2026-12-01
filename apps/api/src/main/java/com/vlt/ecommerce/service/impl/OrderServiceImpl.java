@@ -80,6 +80,7 @@ public class OrderServiceImpl implements OrderService {
     ObjectMapper objectMapper;
     ApplicationEventPublisher eventPublisher;
 
+    // TODO CHECKOUT: Transaction tạo các đơn và xóa dòng giỏ hàng đã đặt.
     @Override
     @Transactional
     public List<OrderResponse> createOrders(OrderRequest request) {
@@ -91,22 +92,23 @@ public class OrderServiceImpl implements OrderService {
         return orderMapper.toOrderResponses(createdOrders);
     }
 
+    // TODO CHECKOUT: Quy tắc tách giỏ hàng thành một đơn cho mỗi shop.
     private List<Order> createOrdersByShop(OrderRequest request, User buyer, List<CartItem> cartItems) {
         String addressSnapshot = snapshotShippingAddress(request.getAddressId(), buyer.getId());
         Map<Long, List<CartItem>> itemsByShop = cartItems.stream()
                 .collect(Collectors.groupingBy(item -> item.getProduct().getShop().getId()));
 
         List<Order> createdOrders = new ArrayList<>();
-        for (Map.Entry<Long, List<CartItem>> shopItems : itemsByShop.entrySet()) {
-            Shop shop = shopRepository.findById(shopItems.getKey())
-                    .orElseThrow(() -> new AppException(ErrorCode.SHOP_NOT_FOUND));
+        for (List<CartItem> shopItems : itemsByShop.values()) {
+            Shop shop = shopItems.getFirst().getProduct().getShop();
             Order order = orderMapper.toShopOrder(request, buyer, shop);
             order.setAddressSnapshot(addressSnapshot);
-            createdOrders.add(placeShopOrder(order, shopItems.getValue()));
+            createdOrders.add(placeShopOrder(order, shopItems));
         }
         return createdOrders;
     }
 
+    // TODO CHECKOUT: Kiểm tra các dòng đã chọn thuộc giỏ của người mua.
     private List<CartItem> findSelectedCartItems(List<Long> cartItemIds, Long buyerId) {
         List<CartItem> cartItems = cartItemRepository.findAllByIdInAndBuyerId(cartItemIds, buyerId);
         if (cartItems.isEmpty() || cartItems.size() != cartItemIds.size()) {
@@ -115,6 +117,7 @@ public class OrderServiceImpl implements OrderService {
         return cartItems;
     }
 
+    // TODO CHECKOUT: Kiểm tra quyền dùng địa chỉ và lưu bản chụp địa chỉ nhận hàng.
     private String snapshotShippingAddress(Long addressId, Long buyerId) {
         Address address = addressRepository.findById(addressId)
                 .orElseThrow(() -> new AppException(ErrorCode.ADDRESS_NOT_FOUND));
@@ -130,6 +133,7 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
+    // TODO CHECKOUT: Lưu đơn Master–Detail và tính tổng tiền từng shop.
     private Order placeShopOrder(Order order, List<CartItem> cartItems) {
         BigDecimal totalAmount = BigDecimal.ZERO;
         for (CartItem cartItem : cartItems) {
@@ -145,6 +149,7 @@ public class OrderServiceImpl implements OrderService {
         return savedOrder;
     }
 
+    // TODO CHECKOUT: Trừ tồn kho có điều kiện và báo lỗi khi không đủ hàng.
     private void reserveStock(CartItem cartItem) {
         SpecificProduct variant = cartItem.getSpecificProduct();
         int quantity = cartItem.getQuantity();

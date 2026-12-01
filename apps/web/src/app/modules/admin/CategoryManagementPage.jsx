@@ -14,10 +14,19 @@ import toast from 'react-hot-toast';
 import api from '../../config/api';
 import Pagination from '../../shared/components/Pagination';
 
+const initialCategoryForm = {
+  id: null,
+  name: '',
+  slug: '',
+  parentId: '',
+  imageUrl: '',
+  isActive: true,
+};
+
 // Helper lấy URL ảnh hoàn chỉnh cho danh mục (hỗ trợ cả ảnh Cloudinary và ảnh nội bộ backend như automotive.png)
 const getCategoryImageUrl = (url) => {
   if (!url) return null;
-  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+  if (/^(?:https?:\/\/|data:)/.test(url)) {
     return url;
   }
   const cleanName = url.startsWith('/') ? url.substring(1) : url;
@@ -31,7 +40,7 @@ const generateSlug = (str) => {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
+    .replaceAll('đ', 'd')
     .replace(/[^a-z0-9\s-]/g, '')
     .trim()
     .replace(/\s+/g, '-');
@@ -51,34 +60,19 @@ export default function CategoryManagementPage() {
   // Modal Thêm/Sửa
   const [showModal, setShowModal] = useState(false);
   const [commissionRate, setCommissionRate] = useState('');
-  const canSetCommissionRate = useSelector((state) => state.auth.user?.roles?.some(
-    (role) => role.permissions?.some((permission) => permission.name === 'COMMISSION_CONFIG_WRITE'),
-  ));
+  const roles = useSelector((state) => state.auth.user?.roles);
+  const permissions = roles?.flatMap((role) => role.permissions ?? []) ?? [];
+  const canSetCommissionRate = permissions.some((permission) => permission.name === 'COMMISSION_CONFIG_WRITE');
+  const canUpdateCategory = permissions.some((permission) => permission.name === 'CATEGORY_UPDATE');
   const [isEditing, setIsEditing] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef(null);
 
-  const [categoryForm, setCategoryForm] = useState(/** @type {{
-    id: number | null,
-    name: string,
-    slug: string,
-    parentId: string,
-    imageUrl: string,
-    isActive: boolean,
-  }} */ ({
-    id: null,
-    name: '',
-    slug: '',
-    parentId: '',
-    imageUrl: '',
-    isActive: true,
-  }));
+  const [categoryForm, setCategoryForm] = useState(initialCategoryForm);
   const [saving, setSaving] = useState(false);
   const [pendingStatusIds, setPendingStatusIds] = useState(() => new Set());
-  const canUpdateCategory = useSelector((state) => state.auth.user?.roles?.some(
-    (role) => role.permissions?.some((permission) => permission.name === 'CATEGORY_UPDATE'),
-  ));
 
+  //region Tải danh sách danh mục
   useEffect(() => {
     const controller = new AbortController();
 
@@ -105,36 +99,51 @@ export default function CategoryManagementPage() {
     setReloadVersion((version) => version + 1);
   }
 
+  //endregion
+
+  //region Form thêm và sửa danh mục
   const handleOpenCreate = () => {
     setIsEditing(false);
     setCommissionRate('');
-    setCategoryForm({
-      id: null,
-      name: '',
-      slug: '',
-      parentId: '',
-      imageUrl: '',
-      isActive: true,
-    });
+    setCategoryForm(initialCategoryForm);
     setShowModal(true);
   };
 
   const handleOpenCreateChild = (parentCat) => {
     setIsEditing(false);
     setCommissionRate('');
+    setCategoryForm({ ...initialCategoryForm, parentId: String(parentCat.id) });
+    setShowModal(true);
+  };
+
+  // TODO CATEGORY_UPDATE: Điền dữ liệu hiện tại khi mở form sửa.
+  const handleOpenEdit = (cat) => {
+    setIsEditing(true);
     setCategoryForm({
-      id: null,
-      name: '',
-      slug: '',
-      parentId: String(parentCat.id),
-      imageUrl: '',
-      isActive: true,
+      id: cat.id,
+      name: cat.name || '',
+      slug: cat.slug || '',
+      parentId: cat.parentId ? String(cat.parentId) : '',
+      imageUrl: cat.imageUrl || '',
+      isActive: cat.isActive !== false,
     });
     setShowModal(true);
   };
 
-  const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
+  function updateCategoryForm(changes) {
+    setCategoryForm((previous) => ({ ...previous, ...changes }));
+  }
+
+  // TODO CATEGORY_UPDATE: Giữ slug hiện tại khi đổi tên danh mục.
+  const handleNameChange = (event) => {
+    const name = event.currentTarget.value;
+    updateCategoryForm(isEditing ? { name } : { name, slug: generateSlug(name) });
+  };
+
+  // TODO CATEGORY_UPDATE: Tải ảnh và đưa URL trả về vào form.
+  const handleFileUpload = async (event) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
@@ -150,41 +159,19 @@ export default function CategoryManagementPage() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       const url = res.data?.result;
-      if (url) {
-        setCategoryForm((prev) => ({ ...prev, imageUrl: url }));
+      if (typeof url === 'string' && url) {
+        updateCategoryForm({ imageUrl: url });
         toast.success('Tải ảnh biểu tượng lên thành công!');
       }
     } catch (err) {
       toast.error(err.response?.data?.message || 'Không thể tải ảnh lên');
     } finally {
       setUploadingImage(false);
-      e.target.value = '';
+      input.value = '';
     }
   };
 
-  const handleOpenEdit = (cat) => {
-    setIsEditing(true);
-    setCategoryForm({
-      id: cat.id,
-      name: cat.name || '',
-      slug: cat.slug || '',
-      parentId: cat.parentId ? String(cat.parentId) : '',
-      imageUrl: cat.imageUrl || '',
-      isActive: cat.isActive !== false,
-    });
-    setShowModal(true);
-  };
-
-  const handleNameChange = (e) => {
-    const val = e.target.value;
-    setCategoryForm((prev) => ({
-      ...prev,
-      name: val,
-      // Tự động tạo slug nếu đang thêm mới hoặc slug chưa bị sửa tay
-      slug: !isEditing ? generateSlug(val) : prev.slug,
-    }));
-  };
-
+  // TODO CATEGORY_UPDATE: Kiểm tra dữ liệu và gửi PUT khi đang sửa.
   const handleSaveCategory = async (e) => {
     e.preventDefault();
     if (!categoryForm.name.trim()) {
@@ -226,6 +213,10 @@ export default function CategoryManagementPage() {
     }
   };
 
+  //endregion
+
+  //region Thao tác trên bảng
+  // TODO CATEGORY_UPDATE: Cập nhật trạng thái bằng công tắc trên bảng.
   async function handleCategoryStatusChange(category, isActive) {
     setPendingStatusIds((previous) => new Set(previous).add(category.id));
     try {
@@ -271,7 +262,9 @@ export default function CategoryManagementPage() {
     }
   };
 
-  // Danh mục cấp 1
+  //endregion
+
+  //region Lọc và phân trang
   const catArray = Array.isArray(categories) ? categories : [];
   const parentCategories = catArray.filter((c) => !c.parentId);
 
@@ -281,14 +274,16 @@ export default function CategoryManagementPage() {
       c.name?.toLowerCase().includes(searchKeyword.toLowerCase()) ||
       c.slug?.toLowerCase().includes(searchKeyword.toLowerCase());
 
-    const matchParent =
-      filterParentId === 'ALL'
-        ? true
-        : filterParentId === 'ROOT'
-        ? !c.parentId
-        : c.parentId === Number(filterParentId);
+    if (!matchSearch) return false;
 
-    return matchSearch && matchParent;
+    switch (filterParentId) {
+      case 'ALL':
+        return true;
+      case 'ROOT':
+        return !c.parentId;
+      default:
+        return c.parentId === Number(filterParentId);
+    }
   });
 
   const totalItems = filteredCategories.length;
@@ -297,6 +292,15 @@ export default function CategoryManagementPage() {
     (currentPage - 1) * pageSize,
     currentPage * pageSize
   );
+
+  let tableMessage;
+  if (loading) {
+    tableMessage = 'Đang tải danh sách danh mục...';
+  } else if (filteredCategories.length === 0) {
+    tableMessage = 'Không tìm thấy danh mục nào phù hợp.';
+  }
+
+  //endregion
 
   return (
     <div className="space-y-6 animate-fade-in pb-16">
@@ -431,16 +435,10 @@ export default function CategoryManagementPage() {
               </tr>
             </thead>
             <tbody className="text-xs">
-              {loading ? (
+              {tableMessage ? (
                 <tr>
                   <td colSpan={7} className="text-center py-12 text-gray-400">
-                    Đang tải danh sách danh mục...
-                  </td>
-                </tr>
-              ) : filteredCategories.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="text-center py-12 text-gray-400">
-                    Không tìm thấy danh mục nào phù hợp.
+                    {tableMessage}
                   </td>
                 </tr>
               ) : (
@@ -606,7 +604,7 @@ export default function CategoryManagementPage() {
                         />
                         <button
                           type="button"
-                          onClick={() => setCategoryForm((previous) => ({ ...previous, imageUrl: '' }))}
+                          onClick={() => updateCategoryForm({ imageUrl: '' })}
                           className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-base-content/70 text-base-100 hover:bg-error"
                           aria-label="Bỏ ảnh danh mục"
                           title="Bỏ ảnh"
@@ -647,7 +645,7 @@ export default function CategoryManagementPage() {
                     inputMode="url"
                     aria-label="Đường dẫn ảnh danh mục"
                     value={categoryForm.imageUrl}
-                    onChange={(event) => setCategoryForm({ ...categoryForm, imageUrl: event.target.value })}
+                    onChange={(event) => updateCategoryForm({ imageUrl: event.currentTarget.value })}
                     placeholder="Hoặc nhập đường dẫn ảnh"
                     controlSize="sm"
                     className="w-full pl-8 focus:border-primary"
@@ -679,7 +677,7 @@ export default function CategoryManagementPage() {
                   id="category-slug"
                   type="text"
                   value={categoryForm.slug}
-                  onChange={(event) => setCategoryForm({ ...categoryForm, slug: event.target.value })}
+                  onChange={(event) => updateCategoryForm({ slug: event.currentTarget.value })}
                   placeholder="thoi-trang-nam"
                   aria-describedby="category-slug-hint"
                   controlSize="sm"
@@ -696,7 +694,7 @@ export default function CategoryManagementPage() {
                 <FormSelect
                   id="category-parent"
                   value={categoryForm.parentId}
-                  onChange={(event) => setCategoryForm({ ...categoryForm, parentId: event.target.value })}
+                  onChange={(event) => updateCategoryForm({ parentId: event.currentTarget.value })}
                   controlSize="sm"
                   className="w-full focus:border-primary"
                 >
@@ -747,7 +745,7 @@ export default function CategoryManagementPage() {
                   role="switch"
                   aria-describedby="category-active-description"
                   checked={categoryForm.isActive}
-                  onChange={(event) => setCategoryForm({ ...categoryForm, isActive: event.target.checked })}
+                  onChange={(event) => updateCategoryForm({ isActive: event.currentTarget.checked })}
                   className="toggle toggle-primary toggle-sm shrink-0"
                 />
               </div>
