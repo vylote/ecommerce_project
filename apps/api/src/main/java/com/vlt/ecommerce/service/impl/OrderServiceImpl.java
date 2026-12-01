@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import com.vlt.ecommerce.domain.Order;
@@ -169,13 +171,16 @@ public class OrderServiceImpl implements OrderService {
                         return message;
                     }
             );
-            String durationStr = (orderExpirationTtlMs < 60000)
-                    ? (orderExpirationTtlMs / 1000) + " giây"
-                    : (orderExpirationTtlMs < 3600000)
-                    ? (orderExpirationTtlMs / 60000) + " phút"
-                    : (orderExpirationTtlMs / 3600000) + " giờ";
+            String durationLabel;
+            if (orderExpirationTtlMs < TimeUnit.MINUTES.toMillis(1)) {
+                durationLabel = TimeUnit.MILLISECONDS.toSeconds(orderExpirationTtlMs) + " giây";
+            } else if (orderExpirationTtlMs < TimeUnit.HOURS.toMillis(1)) {
+                durationLabel = TimeUnit.MILLISECONDS.toMinutes(orderExpirationTtlMs) + " phút";
+            } else {
+                durationLabel = TimeUnit.MILLISECONDS.toHours(orderExpirationTtlMs) + " giờ";
+            }
             log.info("Đã lên lịch tự động hủy đơn hàng #{} sau {} qua RabbitMQ TTL",
-                    orderId, durationStr);
+                    orderId, durationLabel);
         } catch (Exception e) {
             log.warn("Không thể lên lịch tự động hủy cho đơn hàng #{}: {}", orderId, e.getMessage());
         }
@@ -206,6 +211,12 @@ public class OrderServiceImpl implements OrderService {
                 .anyMatch(item -> item.getShop().getId().equals(shop.getId()));
         if (!isOwner) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+
+        Payment payment = order.getPayment();
+        if (expectedStatus == OrderStatus.PENDING && payment != null
+                && payment.getMethod() == PaymentMethod.ZALOPAY && payment.getStatus() != PaymentStatus.PAID) {
+            throw new AppException(ErrorCode.WALLET_PAYMENT_REQUIRED);
         }
 
         order.setStatus(nextStatus);
@@ -258,7 +269,11 @@ public class OrderServiceImpl implements OrderService {
 
         List<OrderResponse> content = orderMapper.toOrderResponses(orderPage.getContent());
 
-        content.forEach(res -> res.setReviewed(reviewRepository.existsByOrderId(res.getId())));
+        if (!content.isEmpty()) {
+            List<Long> orderIds = content.stream().map(OrderResponse::getId).toList();
+            Set<Long> reviewedOrderIds = reviewRepository.findReviewedOrderIds(orderIds);
+            content.forEach(order -> order.setReviewed(reviewedOrderIds.contains(order.getId())));
+        }
 
         return PageResponse.of(orderPage, content);
     }
@@ -291,16 +306,19 @@ public class OrderServiceImpl implements OrderService {
             throw new AppException(ErrorCode.INVALID_ORDER_STATUS);
         }
 
-        order.setStatus(OrderStatus.CANCELLED);
-
         Payment payment = order.getPayment();
-        if (payment != null && payment.getStatus() == PaymentStatus.PAID) {
-            if (payment.getMethod() == PaymentMethod.MOCK_ONLINE ||
-                payment.getMethod() == PaymentMethod.BANK_TRANSFER) {
+        if (payment != null && payment.getMethod() == PaymentMethod.ZALOPAY
+                && (payment.getStatus() == PaymentStatus.PAID
+                || (payment.getStatus() == PaymentStatus.PENDING && payment.getGatewayOrderId() != null))) {
+            throw new AppException(ErrorCode.WALLET_PAYMENT_IN_PROGRESS);
+        }
 
-                payment.setStatus(PaymentStatus.REFUNDED);
-                payment.setTransactionRef("REFUND_MOCK_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-            }
+        order.setStatus(OrderStatus.CANCELLED);
+        if (payment != null && payment.getStatus() == PaymentStatus.PAID
+                && (payment.getMethod() == PaymentMethod.MOCK_ONLINE
+                || payment.getMethod() == PaymentMethod.BANK_TRANSFER)) {
+            payment.setStatus(PaymentStatus.REFUNDED);
+            payment.setTransactionRef("REFUND_MOCK_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         }
 
         for (OrderItem item : order.getItems()) {

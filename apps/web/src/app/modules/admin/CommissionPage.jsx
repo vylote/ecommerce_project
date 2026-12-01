@@ -1,3 +1,4 @@
+import AdminTable from "./components/AdminTable";
 import formatMoney from "../../shared/utils/formatCurrency";
 import FormInput from "../../shared/ui/FormInput";
 import FormSelect from "../../shared/ui/FormSelect";
@@ -167,8 +168,8 @@ export default function CommissionPage() {
         </div>
 
         <div className="overflow-x-auto w-full border border-gray-100 rounded-lg">
-          <table className="w-full text-left text-sm text-gray-600">
-            <thead className="bg-gray-50 text-gray-700 font-medium">
+          <AdminTable className="text-sm text-gray-600">
+            <thead className="text-gray-700 font-medium">
               <tr>
                 <th className="px-5 py-4">Danh Mục</th>
                 <th className="px-5 py-4">Mức Phí Sàn (%)</th>
@@ -176,7 +177,7 @@ export default function CommissionPage() {
                 <th className="px-5 py-4">Người Tạo (ID)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody>
               {loading ? (
                 <tr><td colSpan="4" className="text-center py-10"><span className="loading loading-spinner text-blue-500"></span></td></tr>
               ) : configs.length === 0 ? (
@@ -200,7 +201,7 @@ export default function CommissionPage() {
                 ))
               )}
             </tbody>
-          </table>
+          </AdminTable>
         </div>
 
         {/* Thanh phân trang */}

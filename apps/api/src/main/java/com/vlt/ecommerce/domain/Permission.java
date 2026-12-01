@@ -6,11 +6,13 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
 @Entity
-@Table(name = "permissions")
+@Table(name = "permissions", uniqueConstraints =
+    @UniqueConstraint(name = "uk_permissions_name", columnNames = "name"))
 @Getter
 @Setter
 public class Permission {
@@ -19,7 +21,7 @@ public class Permission {
     @Column(name = "id")
     private Long id;
 
-    @Column(name = "name", nullable = false, unique = true, length = 100)
+    @Column(name = "name", nullable = false, length = 100)
     private String name;
 
     @Column(name = "description")

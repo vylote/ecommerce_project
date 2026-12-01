@@ -1,6 +1,7 @@
+import AdminTable from "./components/AdminTable";
 import FormInput from "../../shared/ui/FormInput";
 import FormSelect from "../../shared/ui/FormSelect";
-import Dialog from "../../shared/ui/Dialog";
+import Dialog, { DialogActions } from "../../shared/ui/Dialog";
 import { useState, useEffect, useRef } from 'react';
 import {
   FolderTree, Plus, Edit2, Trash2, Search, RefreshCw, Folder,
@@ -73,6 +74,10 @@ export default function CategoryManagementPage() {
     isActive: true,
   }));
   const [saving, setSaving] = useState(false);
+  const [pendingStatusIds, setPendingStatusIds] = useState(() => new Set());
+  const canUpdateCategory = useSelector((state) => state.auth.user?.roles?.some(
+    (role) => role.permissions?.some((permission) => permission.name === 'CATEGORY_UPDATE'),
+  ));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -221,6 +226,31 @@ export default function CategoryManagementPage() {
     }
   };
 
+  async function handleCategoryStatusChange(category, isActive) {
+    setPendingStatusIds((previous) => new Set(previous).add(category.id));
+    try {
+      await api.put(`/categories/${category.id}`, {
+        name: category.name,
+        slug: category.slug,
+        parentId: category.parentId ?? null,
+        imageUrl: category.imageUrl ?? null,
+        isActive,
+      });
+      setCategories((previous) => previous.map((item) =>
+        item.id === category.id ? { ...item, isActive } : item
+      ));
+      toast.success(isActive ? 'Đã bật danh mục' : 'Đã tắt danh mục');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Không thể cập nhật trạng thái danh mục');
+    } finally {
+      setPendingStatusIds((previous) => {
+        const next = new Set(previous);
+        next.delete(category.id);
+        return next;
+      });
+    }
+  }
+
   const handleDeleteCategory = async (cat) => {
     const hasChildren = categories.some((c) => c.parentId === cat.id);
     if (hasChildren) {
@@ -241,7 +271,7 @@ export default function CategoryManagementPage() {
     }
   };
 
-  // Danh mục gốc (Parents)
+  // Danh mục cấp 1
   const catArray = Array.isArray(categories) ? categories : [];
   const parentCategories = catArray.filter((c) => !c.parentId);
 
@@ -273,7 +303,7 @@ export default function CategoryManagementPage() {
       {/* HEADER TRANG */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-xl border border-gray-200 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-blue-50 text-blue-600 rounded-lg">
+          <div className="p-2.5 bg-primary/10 text-secondary rounded-lg">
             <FolderTree size={24} />
           </div>
           <div>
@@ -294,7 +324,7 @@ export default function CategoryManagementPage() {
           </button>
           <button
             onClick={handleOpenCreate}
-            className="btn btn-sm bg-[#3b82f6] hover:bg-blue-600 text-white border-none gap-2 px-4 shadow-xs"
+            className="btn btn-sm btn-primary gap-2 px-4 shadow-xs"
           >
             <Plus size={16} /> Thêm Danh mục
           </button>
@@ -308,17 +338,17 @@ export default function CategoryManagementPage() {
             <span className="text-xs text-gray-500 font-medium">Tổng danh mục</span>
             <div className="text-2xl font-bold text-gray-800 mt-0.5">{categories.length}</div>
           </div>
-          <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
+          <div className="p-3 bg-primary/10 text-secondary rounded-lg">
             <FolderTree size={20} />
           </div>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-gray-200 flex items-center justify-between">
           <div>
-            <span className="text-xs text-gray-500 font-medium">Danh mục gốc (Cấp 1)</span>
-            <div className="text-2xl font-bold text-emerald-600 mt-0.5">{parentCategories.length}</div>
+            <span className="text-xs text-gray-500 font-medium">Danh mục cấp 1</span>
+            <div className="text-2xl font-bold text-secondary mt-0.5">{parentCategories.length}</div>
           </div>
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
+          <div className="p-3 bg-primary/10 text-secondary rounded-lg">
             <Folder size={20} />
           </div>
         </div>
@@ -326,11 +356,11 @@ export default function CategoryManagementPage() {
         <div className="bg-white p-4 rounded-xl border border-gray-200 flex items-center justify-between">
           <div>
             <span className="text-xs text-gray-500 font-medium">Danh mục con (Cấp 2+)</span>
-            <div className="text-2xl font-bold text-purple-600 mt-0.5">
+            <div className="text-2xl font-bold text-secondary mt-0.5">
               {categories.length - parentCategories.length}
             </div>
           </div>
-          <div className="p-3 bg-purple-50 text-purple-600 rounded-lg">
+          <div className="p-3 bg-primary/10 text-secondary rounded-lg">
             <ChevronRight size={20} />
           </div>
         </div>
@@ -362,7 +392,7 @@ export default function CategoryManagementPage() {
             controlSize="sm" className="text-xs bg-white"
           >
             <option value="ALL">-- Tất cả cấp độ --</option>
-            <option value="ROOT">Chỉ danh mục gốc (Cấp 1)</option>
+            <option value="ROOT">Chỉ danh mục cấp 1</option>
             {parentCategories.map((p) => (
               <option key={p.id} value={p.id}>
                 Nhánh con của: {p.name}
@@ -379,19 +409,28 @@ export default function CategoryManagementPage() {
       {/* BẢNG DANH MỤC */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="table table-sm w-full">
-            <thead className="bg-gray-50 text-gray-600 text-xs uppercase">
+          <AdminTable className="table table-sm table-fixed min-w-[64rem]">
+            <colgroup>
+              <col className="w-[4%]" />
+              <col className="w-[16%]" />
+              <col className="w-[13%]" />
+              <col className="w-[9%]" />
+              <col className="w-[5%]" />
+              <col className="w-[7%]" />
+              <col className="w-[12%]" />
+            </colgroup>
+            <thead className="text-gray-600 text-xs uppercase">
               <tr>
-                <th className="w-12">ID</th>
+                <th>ID</th>
                 <th>Tên Danh mục</th>
                 <th>Slug URL</th>
-                <th>Cấp bậc (Phân cấp)</th>
+                <th>Cấp bậc</th>
                 <th>Trạng thái</th>
-                <th className="text-center">Đặc tả chuẩn</th>
-                <th className="w-24 text-right">Thao tác</th>
+                <th>Đặc tả chuẩn</th>
+                <th>Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 text-xs">
+            <tbody className="text-xs">
               {loading ? (
                 <tr>
                   <td colSpan={7} className="text-center py-12 text-gray-400">
@@ -408,6 +447,7 @@ export default function CategoryManagementPage() {
                 paginatedCategories.map((cat) => {
                   const isParent = !cat.parentId;
                   const parentObj = categories.find((c) => c.id === cat.parentId);
+                  const statusPending = pendingStatusIds.has(cat.id);
 
                   return (
                     <tr key={cat.id} className="hover:bg-gray-50/70">
@@ -425,18 +465,11 @@ export default function CategoryManagementPage() {
                                 }}
  />
                             ) : (
-                              <Folder size={16} className={isParent ? 'text-blue-500' : 'text-gray-400'} />
+                              <Folder size={16} className={isParent ? 'text-primary' : 'text-gray-400'} />
                             )}
                           </div>
-                          <div>
-                            <div className="font-bold text-gray-800 text-sm flex items-center gap-1.5">
-                              <span>{cat.name}</span>
-                              {isParent && (
-                                <span className="badge badge-xs bg-blue-50 text-blue-700 border-blue-200 text-[10px]">
-                                  Gốc
-                                </span>
-                              )}
-                            </div>
+                          <div className="min-w-0">
+                            <div className="break-words font-bold text-gray-800 text-sm">{cat.name}</div>
                             {cat.imageUrl && (
                               <span className="text-[10px] text-gray-400 truncate max-w-xs block">
                                 {cat.imageUrl}
@@ -446,13 +479,16 @@ export default function CategoryManagementPage() {
                         </div>
                       </td>
                       <td>
-                        <span className="font-mono text-[11px] bg-gray-50 px-2 py-0.5 rounded border border-gray-200 text-gray-600">
+                        <span
+                          className="inline-block max-w-full truncate align-middle font-mono text-[11px] bg-gray-50 px-2 py-0.5 rounded border border-gray-200 text-gray-600"
+                          title={`/${cat.slug}`}
+                        >
                           /{cat.slug}
                         </span>
                       </td>
                       <td>
                         {isParent ? (
-                          <span className="text-emerald-700 font-semibold flex items-center gap-1">
+                          <span className="text-secondary font-semibold flex items-center gap-1">
                             <span>●</span> Danh mục cấp 1
                           </span>
                         ) : (
@@ -464,47 +500,58 @@ export default function CategoryManagementPage() {
                           </div>
                         )}
                       </td>
-                      <td>
-                        {cat.isActive !== false ? (
-                          <span className="badge badge-xs bg-emerald-100 text-emerald-800 border-emerald-300 font-semibold text-[10px]">
-                            Đang hoạt động
-                          </span>
-                        ) : (
-                          <span className="badge badge-xs bg-gray-100 text-gray-500 border-gray-300 font-medium text-[10px]">
-                            Tạm ẩn
-                          </span>
-                        )}
+                      <td className="text-center">
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          aria-label={`Trạng thái hoạt động của ${cat.name}`}
+                          aria-busy={statusPending}
+                          checked={cat.isActive !== false}
+                          disabled={!canUpdateCategory || statusPending}
+                          onChange={(event) => {
+                            void handleCategoryStatusChange(cat, event.target.checked);
+                          }}
+                          className="toggle toggle-primary toggle-sm align-middle"
+                        />
                       </td>
                       <td className="text-center">
                         <Link
                           to="/admin/specifications"
-                          className="btn btn-xs btn-ghost text-blue-600 hover:bg-blue-50 gap-1"
+                          className="btn btn-xs btn-ghost text-secondary hover:bg-primary/10 gap-1"
                           title="Xem đặc tả liên kết với danh mục này"
                         >
                           <Layers size={13} /> Đặc tả
                         </Link>
                       </td>
-                      <td className="text-right">
-                        <div className="flex items-center justify-end gap-1">
+                      <td>
+                        <div className="grid w-full min-w-24 grid-cols-3 items-center gap-1">
                           {isParent && (
                             <button
+                              type="button"
                               onClick={() => handleOpenCreateChild(cat)}
-                              className="p-1.5 hover:text-emerald-600 text-gray-400 rounded hover:bg-emerald-50 transition-colors"
-                              title="Thêm danh mục con vào ngành này"
+                              className="flex w-full justify-center rounded p-1.5 text-secondary transition-colors hover:bg-primary/10"
+                              aria-label={`Thêm danh mục con cho ${cat.name}`}
+                              title="Thêm danh mục con"
                             >
                               <Plus size={14} />
                             </button>
                           )}
                           <button
+                            type="button"
                             onClick={() => handleOpenEdit(cat)}
-                            className="p-1.5 hover:text-blue-600 text-gray-400 rounded hover:bg-gray-100"
+                            disabled={statusPending}
+                            className="col-start-2 flex w-full justify-center rounded p-1.5 text-secondary transition-colors hover:bg-primary/10 disabled:opacity-50"
+                            aria-label={`Sửa danh mục ${cat.name}`}
                             title="Sửa danh mục"
                           >
                             <Edit2 size={13} />
                           </button>
                           <button
-                            onClick={() => handleDeleteCategory(cat)}
-                            className="p-1.5 hover:text-red-600 text-gray-400 rounded hover:bg-gray-100"
+                            type="button"
+                            onClick={() => { void handleDeleteCategory(cat); }}
+                            disabled={statusPending}
+                            className="col-start-3 flex w-full justify-center rounded p-1.5 text-error transition-colors hover:bg-error/10 disabled:opacity-50"
+                            aria-label={`Xóa danh mục ${cat.name}`}
                             title="Xóa danh mục"
                           >
                             <Trash2 size={13} />
@@ -516,7 +563,7 @@ export default function CategoryManagementPage() {
                 })
               )}
             </tbody>
-          </table>
+          </AdminTable>
         </div>
 
         {/* THANH PHÂN TRANG */}
@@ -536,179 +583,177 @@ export default function CategoryManagementPage() {
         </div>
       </div>
 
-      {/* ================= MODAL THÊM / SỬA DANH MỤC ================= */}
       {showModal && (
-        <Dialog title={isEditing ? 'Cập nhật danh mục' : 'Thêm mới danh mục'} size="lg" onClose={() => setShowModal(false)} busy={saving || uploadingImage}>
-
-          <form onSubmit={handleSaveCategory} className="p-6 space-y-4">
-            <div className="form-control">
-              <label htmlFor="category-name" className="label font-semibold text-xs text-gray-700">
-                Tên danh mục <span className="text-red-500">*</span>
-              </label>
-              <FormInput
-                id="category-name"
-                type="text"
-                value={categoryForm.name}
-                onChange={handleNameChange}
-                placeholder="Ví dụ: Thời trang nam, Thiết bị di động, Đồ gia dụng..."
-                controlSize="sm" focusColor="blue" className="w-full text-xs"
-                required
- />
-            </div>
-
-            <div className="form-control">
-              <label htmlFor="category-slug" className="label font-semibold text-xs text-gray-700">
-                Slug URL <span className="text-red-500">*</span>
-              </label>
-              <FormInput
-                id="category-slug"
-                type="text"
-                value={categoryForm.slug}
-                onChange={(e) => setCategoryForm({ ...categoryForm, slug: e.target.value })}
-                placeholder="thoi-trang-nam"
-                controlSize="sm" focusColor="blue" className="w-full font-mono text-xs"
-                required
- />
-              <span className="text-[11px] text-gray-400 mt-1">Đường dẫn thân thiện SEO (không dấu, cách nhau bởi dấu gạch ngang)</span>
-            </div>
-
-            <div className="form-control">
-              <label htmlFor="category-parent" className="label font-semibold text-xs text-gray-700">
-                Danh mục cha (Cấp độ)
-              </label>
-              <FormSelect
-                id="category-parent"
-                value={categoryForm.parentId}
-                onChange={(e) => setCategoryForm({ ...categoryForm, parentId: e.target.value })}
-                controlSize="sm" focusColor="blue" className="w-full text-xs"
-              >
-                <option value="">-- Là danh mục gốc (Cấp 1) --</option>
-                {parentCategories
-                  .filter((p) => p.id !== categoryForm.id) // Không thể làm con của chính mình
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-              </FormSelect>
-            </div>
-
-            {/* UPLOAD / NHẬP HÌNH ẢNH DANH MỤC */}
-            <div className="form-control">
-              <p id="category-image-heading" className="label font-semibold text-xs text-gray-700">
-                Hình ảnh / Icon biểu tượng danh mục
-              </p>
-
-              <div role="group" aria-labelledby="category-image-heading" className="space-y-2">
-                <div className="flex items-center gap-3">
-                  {categoryForm.imageUrl ? (
-                    <div className="relative w-16 h-16 rounded-xl border border-gray-200 overflow-hidden bg-gray-50 flex items-center justify-center shrink-0 shadow-xs">
-                      <img
-                        src={getCategoryImageUrl(categoryForm.imageUrl)}
-                        alt="Preview"
-                        className="w-full h-full object-cover"
- />
-                      <button
-                        type="button"
-                        onClick={() => setCategoryForm((prev) => ({ ...prev, imageUrl: '' }))}
-                        className="absolute top-1 right-1 bg-black/60 hover:bg-red-600 text-white p-0.5 rounded-full transition-colors"
-                        title="Xóa ảnh"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="w-16 h-16 rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center text-gray-400 shrink-0 bg-gray-50/50">
-                      <ImageIcon size={20} />
-                      <span className="text-[9px] mt-0.5">Chưa có</span>
-                    </div>
-                  )}
-
-                  <div className="flex-1 space-y-2">
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      onChange={handleFileUpload}
-                      accept="image/*"
-                      className="hidden"
- />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploadingImage}
-                      className="btn btn-sm btn-outline border-blue-200 text-blue-600 hover:bg-blue-50 hover:border-blue-300 w-full gap-2 text-xs"
-                    >
-                      {uploadingImage ? (
-                        <>
-                          <span className="loading loading-spinner loading-xs" />
-                          <span>Đang tải ảnh lên...</span>
-                        </>
-                      ) : (
-                        <>
-                          <UploadCloud size={15} /> Tải ảnh từ máy tính
-                        </>
-                      )}
-                    </button>
-
-                    <div className="relative">
-                      <LinkIcon size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                      <FormInput
-                        type="url"
-                        aria-label="URL ảnh danh mục"
-                        value={categoryForm.imageUrl}
-                        onChange={(e) => setCategoryForm({ ...categoryForm, imageUrl: e.target.value })}
-                        placeholder="Hoặc dán trực tiếp đường dẫn URL ảnh..."
-                        controlSize="xs" focusColor="blue" className="w-full pl-8 text-xs"
- />
-                    </div>
+        <Dialog
+          title={isEditing ? 'Cập nhật danh mục' : 'Thêm danh mục'}
+          size="xl"
+          onClose={() => setShowModal(false)}
+          busy={saving || uploadingImage}
+          centered
+        >
+          <form onSubmit={(event) => { void handleSaveCategory(event); }}>
+            <div className="grid grid-cols-1 gap-x-4 gap-y-3 px-5 py-4 sm:grid-cols-2 sm:px-6">
+              <section aria-labelledby="category-image-heading" className="grid min-w-0 gap-2 sm:col-span-2">
+                <h3 id="category-image-heading" className="text-sm font-medium">Ảnh danh mục</h3>
+                <div className="flex items-stretch gap-3">
+                  <div className="relative grid size-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-lg border border-base-300 bg-base-200">
+                    {categoryForm.imageUrl ? (
+                      <>
+                        <img
+                          src={getCategoryImageUrl(categoryForm.imageUrl)}
+                          alt="Xem trước ảnh danh mục"
+                          className="size-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCategoryForm((previous) => ({ ...previous, imageUrl: '' }))}
+                          className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-base-content/70 text-base-100 hover:bg-error"
+                          aria-label="Bỏ ảnh danh mục"
+                          title="Bỏ ảnh"
+                        >
+                          <X size={12} />
+                        </button>
+                      </>
+                    ) : (
+                      <ImageIcon size={22} className="text-base-content/50" aria-hidden="true" />
+                    )}
                   </div>
-                </div>
-              </div>
-            </div>
 
-            {!isEditing && canSetCommissionRate && (
-              <div className="form-control">
-                <label htmlFor="category-commission-rate" className="label font-semibold text-xs text-gray-700">
-                  Hoa hồng ban đầu (%)
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={(event) => { void handleFileUpload(event); }}
+                    accept="image/*"
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploadingImage}
+                    className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-primary/40 bg-base-200 px-3 text-sm font-medium text-secondary transition-colors hover:border-primary hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+                  >
+                    {uploadingImage ? (
+                      <><span className="loading loading-spinner loading-xs" /> Đang tải ảnh</>
+                    ) : (
+                      <><UploadCloud size={18} className="shrink-0" aria-hidden="true" /> Chọn tệp ảnh</>
+                    )}
+                  </button>
+                </div>
+
+                <div className="relative min-w-0">
+                  <LinkIcon size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-base-content/50" aria-hidden="true" />
+                  <FormInput
+                    type="text"
+                    inputMode="url"
+                    aria-label="Đường dẫn ảnh danh mục"
+                    value={categoryForm.imageUrl}
+                    onChange={(event) => setCategoryForm({ ...categoryForm, imageUrl: event.target.value })}
+                    placeholder="Hoặc nhập đường dẫn ảnh"
+                    controlSize="sm"
+                    className="w-full pl-8 focus:border-primary"
+                  />
+                </div>
+              </section>
+
+              <div className="grid gap-1.5 sm:col-span-2">
+                <label htmlFor="category-name" className="text-sm font-medium">
+                  Tên danh mục <span className="text-error">*</span>
                 </label>
                 <FormInput
-                  id="category-commission-rate"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  value={commissionRate}
-                  onChange={(event) => setCommissionRate(event.target.value)}
+                  id="category-name"
+                  type="text"
+                  value={categoryForm.name}
+                  onChange={handleNameChange}
+                  placeholder="Ví dụ: Thời trang nam"
                   controlSize="sm"
-                  focusColor="blue"
-                  aria-describedby="category-commission-rate-hint"
+                  className="w-full focus:border-primary"
+                  required
                 />
-                <p id="category-commission-rate-hint" className="mt-1 text-[11px] text-gray-500">
-                  Để trống để dùng mức mặc định của sàn.
-                </p>
               </div>
-            )}
 
-            <div className="flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
-              <div>
-                <label htmlFor="category-active" className="cursor-pointer font-semibold text-xs text-gray-800">
-                  Trạng thái hoạt động
+              <div className="grid min-w-0 content-start gap-1.5">
+                <label htmlFor="category-slug" className="text-sm font-medium">
+                  Slug URL <span className="text-error">*</span>
                 </label>
-                <p id="category-active-description" className="text-[11px] text-gray-500 mt-0.5">
-                  Cho phép người bán chọn và hiển thị sản phẩm thuộc ngành hàng này trên sàn.
+                <FormInput
+                  id="category-slug"
+                  type="text"
+                  value={categoryForm.slug}
+                  onChange={(event) => setCategoryForm({ ...categoryForm, slug: event.target.value })}
+                  placeholder="thoi-trang-nam"
+                  aria-describedby="category-slug-hint"
+                  controlSize="sm"
+                  className="w-full font-mono focus:border-primary"
+                  required
+                />
+                <p id="category-slug-hint" className="text-xs text-base-content/70">
+                  Viết không dấu, dùng gạch ngang.
                 </p>
               </div>
-              <input
-                id="category-active"
-                type="checkbox"
-                aria-describedby="category-active-description"
-                checked={categoryForm.isActive}
-                onChange={(e) => setCategoryForm({ ...categoryForm, isActive: e.target.checked })}
-                className="toggle toggle-success toggle-sm shrink-0"
-              />
+
+              <div className="grid min-w-0 content-start gap-1.5">
+                <label htmlFor="category-parent" className="text-sm font-medium">Danh mục cha</label>
+                <FormSelect
+                  id="category-parent"
+                  value={categoryForm.parentId}
+                  onChange={(event) => setCategoryForm({ ...categoryForm, parentId: event.target.value })}
+                  controlSize="sm"
+                  className="w-full focus:border-primary"
+                >
+                  <option value="">Danh mục cấp 1</option>
+                  {parentCategories
+                    .filter((parent) => parent.id !== categoryForm.id)
+                    .map((parent) => (
+                      <option key={parent.id} value={parent.id}>{parent.name}</option>
+                    ))}
+                </FormSelect>
+              </div>
+
+              {!isEditing && canSetCommissionRate && (
+                <div className="grid gap-1.5 sm:col-span-2">
+                  <label htmlFor="category-commission-rate" className="text-sm font-medium">
+                    Hoa hồng ban đầu (%)
+                  </label>
+                  <FormInput
+                    id="category-commission-rate"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={commissionRate}
+                    onChange={(event) => setCommissionRate(event.target.value)}
+                    controlSize="sm"
+                    className="w-full focus:border-primary sm:w-40"
+                    aria-describedby="category-commission-rate-hint"
+                  />
+                  <p id="category-commission-rate-hint" className="text-xs text-base-content/70">
+                    Để trống để dùng mức mặc định của sàn.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-3 border-t border-base-300 pt-3 sm:col-span-2">
+                <div>
+                  <label htmlFor="category-active" className="cursor-pointer text-sm font-medium">
+                    Trạng thái hoạt động
+                  </label>
+                  <p id="category-active-description" className="text-xs text-base-content/70">
+                    Cho phép người bán chọn danh mục này.
+                  </p>
+                </div>
+                <input
+                  id="category-active"
+                  type="checkbox"
+                  role="switch"
+                  aria-describedby="category-active-description"
+                  checked={categoryForm.isActive}
+                  onChange={(event) => setCategoryForm({ ...categoryForm, isActive: event.target.checked })}
+                  className="toggle toggle-primary toggle-sm shrink-0"
+                />
+              </div>
             </div>
 
-            <div className="pt-3 border-t flex justify-end gap-3">
+            <DialogActions>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
@@ -720,11 +765,12 @@ export default function CategoryManagementPage() {
               <button
                 type="submit"
                 disabled={saving || uploadingImage}
-                className="btn btn-sm bg-[#3b82f6] hover:bg-blue-600 text-white border-none px-6"
+                className="btn btn-sm btn-primary px-5"
               >
-                {saving ? <span className="loading loading-spinner loading-xs"></span> : 'Lưu danh mục'}
+                {saving && <span className="loading loading-spinner loading-xs" />}
+                Lưu danh mục
               </button>
-            </div>
+            </DialogActions>
           </form>
         </Dialog>
       )}

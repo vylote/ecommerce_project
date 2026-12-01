@@ -22,6 +22,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -30,7 +31,8 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 @Entity
-@Table(name = "import_receipts")
+@Table(name = "import_receipts", uniqueConstraints =
+    @UniqueConstraint(name = "uk_import_receipts_receipt_code", columnNames = "receipt_code"))
 @Data
 @Builder
 @NoArgsConstructor
@@ -41,7 +43,7 @@ public class ImportReceipt {
     @Column(name = "id")
     private Long id;
 
-    @Column(name = "receipt_code", nullable = false, unique = true, length = 50)
+    @Column(name = "receipt_code", nullable = false, length = 50)
     private String receiptCode;
 
     @ManyToOne(fetch = FetchType.LAZY)

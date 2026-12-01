@@ -11,13 +11,16 @@ import org.hibernate.annotations.UpdateTimestamp;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -26,7 +29,10 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 @Entity
-@Table(name = "specific_products")
+@Table(name = "specific_products", uniqueConstraints =
+    @UniqueConstraint(name = "uk_specific_products_sku", columnNames = "sku"), indexes = {
+        @Index(name = "idx_specific_products_product_id", columnList = "product_id")
+})
 @Data
 @Builder
 @NoArgsConstructor
@@ -38,13 +44,13 @@ public class SpecificProduct {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "product_id", nullable = false)
+    @JoinColumn(name = "product_id", nullable = false, foreignKey = @ForeignKey(name = "fk_specific_products_product"))
     private Product product;
 
     @Column(name = "name", nullable = false, length = 255)
     private String name;
 
-    @Column(name = "sku", nullable = false, unique = true, length = 100)
+    @Column(name = "sku", nullable = false, length = 100)
     private String sku;
 
     @Column(name = "price", nullable = false, precision = 15, scale = 2)

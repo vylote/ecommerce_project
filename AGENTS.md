@@ -132,6 +132,7 @@ Declare dependency and plugin versions in the `<properties>` section of `apps/ap
 
 - Declare the existing physical column name explicitly with @Column(name = "...") for every basic persistent field, including identifiers and version fields. Keep other column attributes intact and verify names against the schema before modifying mappings.
 - Use @JoinColumn or @JoinTable for owning relationships and mappedBy for inverse relationships.
+- Declare unique constraints with explicit names in @Table(uniqueConstraints = ...) and use matching names in versioned SQL migrations.
 
 ### SOLID and mapper ownership
 

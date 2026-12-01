@@ -10,11 +10,15 @@ export default function Dialog({
   busy = false,
   closeOnBackdrop = false,
   initialFocusRef,
+  centered = false,
   children,
 }) {
   const { t } = useI18n();
   const dialogRef = useRef(null);
   const titleId = useId();
+  const positionClassName = centered
+    ? "fixed left-1/2 top-1/2 right-auto bottom-auto m-0 -translate-x-1/2 -translate-y-1/2"
+    : "m-auto";
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -53,7 +57,7 @@ export default function Dialog({
         event.preventDefault();
         requestClose();
       }}
-      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] ${widths[size]} overflow-y-auto rounded-xl border border-base-300 bg-base-100 p-0 text-base-content shadow-xl backdrop:bg-black/50`}
+      className={`${positionClassName} max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] ${widths[size]} overflow-y-auto rounded-xl border border-base-300 bg-base-100 p-0 text-base-content shadow-xl backdrop:bg-black/50`}
     >
       <div className="flex items-center justify-between gap-4 border-b border-base-300 bg-base-200 px-6 py-4">
         <h2 id={titleId} className="min-w-0 break-words font-bold">{title}</h2>

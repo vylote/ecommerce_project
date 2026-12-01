@@ -15,6 +15,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,7 +24,8 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 @Entity
-@Table(name = "commission_records")
+@Table(name = "commission_records", uniqueConstraints =
+    @UniqueConstraint(name = "uk_commission_records_order_item_id", columnNames = "order_item_id"))
 @Data
 @Builder
 @NoArgsConstructor
@@ -52,7 +54,7 @@ public class CommissionRecord {
     private Order order;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "order_item_id", nullable = false, unique = true)
+    @JoinColumn(name = "order_item_id", nullable = false)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private OrderItem orderItem;

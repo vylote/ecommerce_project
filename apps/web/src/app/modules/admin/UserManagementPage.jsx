@@ -1,3 +1,4 @@
+import AdminTable from "./components/AdminTable";
 import SearchField from "../../shared/ui/SearchField";
 import Dialog from "../../shared/ui/Dialog";
 import { useState, useEffect } from 'react';
@@ -107,19 +108,19 @@ export default function UserManagementPage() {
       </div>
 
       <div className="overflow-x-auto w-full border border-gray-100 rounded-lg">
-        <table className="w-full text-left text-sm text-gray-600">
-          <thead className="bg-gray-50 text-gray-700 font-medium">
+        <AdminTable className="text-sm text-gray-600">
+          <thead className="text-gray-700 font-medium">
             <tr>
               <th className="px-5 py-4">ID</th>
               <th className="px-5 py-4">Người dùng</th>
               <th className="px-5 py-4">SĐT</th>
               <th className="px-5 py-4">Vai trò</th>
               <th className="px-5 py-4">Trạng thái</th>
-              <th className="px-5 py-4 text-center">Thao tác</th>
+              <th className="px-5 py-4">Thao tác</th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-gray-100">
+          <tbody>
             {loading ? (
               <tr><td colSpan="6" className="text-center py-10"><span className="loading loading-spinner text-blue-500"></span></td></tr>
             ) : users.length === 0 ? (
@@ -171,7 +172,7 @@ export default function UserManagementPage() {
               ))
             )}
           </tbody>
-        </table>
+        </AdminTable>
       </div>
 
       {!loading && (
