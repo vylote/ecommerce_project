@@ -1,91 +1,147 @@
-# 1. Ecommerce Marketplace
+# Ecommerce Marketplace
 
-Sàn mua sắm trực tuyến kết nối người mua với các gian hàng độc lập.
+Sàn thương mại điện tử nhiều gian hàng. Người mua đặt hàng và theo dõi giao dịch. Người bán quản lý sản phẩm, tồn kho và đơn hàng của shop. Quản trị viên quản lý danh mục, phân quyền và hoa hồng.
 
-## 2. Tính năng chính
+## Tính năng
 
-- **Người mua:** Tìm kiếm, lọc sản phẩm theo giá và đánh giá, quản lý giỏ hàng và địa chỉ, đặt hàng, theo dõi đơn và viết đánh giá.
-- **Người bán:** Đăng ký gian hàng, tạo sản phẩm và biến thể, nhập kho, xử lý đơn hàng và xem thống kê bán hàng.
-- **Quản trị viên:** Quản lý người dùng, vai trò, gian hàng, danh mục, thuộc tính sản phẩm và phí hoa hồng.
-- **Thông báo:** Cập nhật trạng thái đơn hàng theo thời gian thực.
+- **Người mua** — tìm và lọc sản phẩm, chọn biến thể, quản lý giỏ hàng và địa chỉ, đặt hàng theo từng shop, theo dõi đơn và đánh giá từng sản phẩm đã mua.
+- **Người bán** — đăng ký gian hàng, đăng sản phẩm và ảnh, quản lý biến thể và tồn kho, xác nhận đơn, bàn giao hàng và theo dõi doanh số.
+- **Quản trị viên** — quản lý tài khoản, vai trò, quyền, gian hàng, danh mục, thông số sản phẩm và cấu hình hoa hồng.
+- **Thanh toán** — COD và chuyển khoản ngân hàng trong luồng checkout. Profile phát triển có tích hợp thử nghiệm Zalopay Sandbox và tự hủy đơn Zalopay chưa thanh toán khi hết hạn.
+- **Tư vấn và hỗ trợ** — một ô tìm kiếm cho cả từ khóa như `tai nghe` và nhu cầu như `điện thoại dưới 5m`. Tư vấn dùng catalog để kiểm tra giá và tồn kho theo biến thể. Cửa sổ **Chat** ở góc dưới bên phải có câu hỏi gợi ý riêng cho người mua, người bán và Admin.
+- **Thông báo** — cập nhật sự kiện đơn hàng qua RabbitMQ và Socket.IO.
 
-## 3. Ảnh demo
+## Cấu trúc dự án
 
-**Trang chủ**
+- [`apps/api`](apps/api) — Java 21, Spring Boot, Spring Security, Spring Data JPA và Maven.
+- [`apps/web`](apps/web) — React, Vite, Redux Toolkit, React Router, Tailwind CSS và daisyUI. Giao diện hỗ trợ tiếng Việt và tiếng Anh.
+- [`apps/realtime-gateway`](apps/realtime-gateway) — Node.js, Express và Socket.IO. Gateway nhận sự kiện từ RabbitMQ và gửi thông báo tới trình duyệt.
+- [`docker-compose.yml`](docker-compose.yml) — MySQL 8, Redis 7 và RabbitMQ. Ảnh tải lên của sản phẩm được lưu qua Cloudinary.
 
-![Trang chủ](docs/images/home.png)
+## Chạy local
 
-**Chi tiết sản phẩm**
+Cần **JDK 21**, **Node.js 22.12 trở lên**, npm và **Docker Compose v2**. Chạy các lệnh từ thư mục gốc của repo. Các ví dụ lệnh shell dùng Bash hoặc Git Bash trên Windows.
 
-![Chi tiết sản phẩm](docs/images/product-detail.png)
+### 1. Tạo file môi trường
 
-**Dashboard người bán**
+Tạo `.env` ở thư mục gốc và điền giá trị theo môi trường máy bạn. Mẫu dưới đây dùng các giá trị ví dụ. Thay cả ba dòng `REPLACE_...` trước khi chạy.
 
-![Dashboard người bán](docs/images/seller_dashboard.png)
+```dotenv
+SPRING_PROFILES_ACTIVE=dev
 
-## 4. Hướng dẫn cài đặt
+DB_NAME=ecommerce_db
+DB_URL='jdbc:mysql://127.0.0.1:3306/ecommerce_db?allowPublicKeyRetrieval=true&sslMode=DISABLED'
+DB_USERNAME=ecommerce
+DB_PASSWORD=REPLACE_DB_PASSWORD
+MYSQL_ROOT_PASSWORD=REPLACE_ROOT_PASSWORD
 
-Cài **JDK 21**, **Node.js 22.12+** (kèm npm) và **Docker Compose v2**. API dùng Maven Wrapper có sẵn trong repo.
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
 
-### Windows
+RABBITMQ_HOST=127.0.0.1
+RABBITMQ_PORT=5672
+RABBITMQ_USERNAME=guest
+RABBITMQ_PASSWORD=guest
+RABBITMQ_VHOST=/
 
-Cài JDK và Node.js bản Windows, [Git for Windows](https://gitforwindows.org/) và [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). Khởi động Docker Desktop rồi mở PowerShell tại thư mục dự án.
+SPRING_MAIL_PORT=587
+SMTP_AUTH_ENABLED=false
+SMTP_STARTTLS_ENABLED=false
 
-### macOS
+JWT_SECRET=REPLACE_WITH_RANDOM_SECRET_OF_AT_LEAST_64_BYTES
+```
 
-Cài JDK và Node.js đúng kiến trúc Apple Silicon hoặc Intel. Cài và mở [Docker Desktop cho Mac](https://docs.docker.com/desktop/setup/install/mac-install/), rồi mở Terminal tại thư mục dự án.
+Giữ `DB_NAME` khớp tên database trong `DB_URL`. Nếu đang dùng lại MySQL volume, điền thông tin đăng nhập hiện tại. Docker dùng `DB_USERNAME` và `DB_PASSWORD` để khởi tạo tài khoản khi volume còn trống. Giữ `.env` và giá trị bí mật tại máy hoặc trong bộ quản lý secret của môi trường chạy.
 
-### Linux
+### 2. Khởi động hạ tầng và API
 
-Cài JDK và Node.js phù hợp với bản phân phối. Cài [Docker Engine và Compose plugin](https://docs.docker.com/compose/install/linux/), khởi động Docker và kiểm tra tài khoản hiện tại chạy được `docker compose version`. Mở terminal tại thư mục dự án.
+```bash
+docker compose up -d
+docker compose ps
+```
 
-### Cấu hình và chạy
+Chờ MySQL sẵn sàng. Trong IntelliJ, mở [`apps/api/pom.xml`](apps/api/pom.xml) dưới dạng Maven module và chạy lớp `EcommerceApplication` bằng JDK 21. Trong **Run → Edit Configurations**, đặt working directory thành `$PROJECT_DIR$/apps/api` và nạp `.env` ở thư mục gốc vào **Environment variables**.
 
-1. **Chuẩn bị .env.** Sao chép `.env.example` thành `.env` ở thư mục gốc. Điền `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `RABBITMQ_PASSWORD` và `JWT_SECRET`. Khóa JWT bí mật cần có ít nhất 64 byte. Nếu đã có MySQL volume, dùng thông tin đăng nhập hiện tại vì các biến khởi tạo Compose chỉ áp dụng khi tạo database lần đầu.
+Với Bash, có thể chạy bằng Maven Wrapper thay cho IntelliJ:
 
-   Điền cấu hình SMTP, Cloudinary và `VITE_GOOGLE_CLIENT_ID` cho các tính năng tương ứng. Khi triển khai production, dùng bộ biến môi trường riêng với `SPRING_PROFILES_ACTIVE=prod` và cấu hình kết nối thật. Profile `prod` dùng JPA `validate` theo `application-prod.yml`.
+```bash
+set -a
+. ./.env
+set +a
+npm run dev:api
+```
 
-2. **Khởi động hạ tầng.** Mở Docker Desktop trên Windows hoặc macOS, hoặc khởi động Docker Engine trên Linux. Từ thư mục gốc chạy Compose rồi chờ MySQL sẵn sàng.
+API dùng cổng `8080` với tiền tố `/api/v1`. Mở [Swagger UI](http://localhost:8080/api/v1/swagger-ui/index.html) để xem endpoint.
 
-   <pre><code>docker compose up -d
-   docker compose ps</code></pre>
+### 3. Khởi tạo dữ liệu cho database mới
 
-3. **Chạy API bằng IntelliJ IDEA 2026.**
-   - Mở thư mục gốc của repo. Nếu IntelliJ chưa nhận Maven module, nhấp phải vào `apps/api/pom.xml` và chọn **Add as Maven Project**.
-   - Mở lớp `EcommerceApplication`. Nếu chưa có cấu hình chạy, tạo cấu hình cho lớp này từ nút Run cạnh hàm `main`.
-   - Vào **Run → Edit Configurations** và chọn `EcommerceApplication`. Chọn JDK 21 và đặt **Working directory** thành `$PROJECT_DIR$/apps/api`.
-   - Chọn **Modify options → Environment variables**. Ở trường **Environment variables**, bấm **Browse for .env files and scripts** rồi chọn file `.env` ở thư mục gốc.
-   - Bấm **Apply → OK**, sau đó chạy `EcommerceApplication`. API mặc định chạy ở cổng `8080`.
+Đợi API profile `dev` tạo schema bằng Hibernate. Với database local mới và schema vừa tạo, nạp SQL khởi tạo tài khoản, vai trò và các changelog của repo. Chạy bước này một lần trên database mới. Với database đã có dữ liệu, chỉ áp dụng các changelog còn thiếu.
 
-   [Hướng dẫn nạp file .env của JetBrains](https://www.jetbrains.com/help/idea/program-arguments-and-environment-variables.html#environment-variables)
+```bash
+db_dir=apps/api/src/main/resources/db/migration
 
-4. **Cài dependencies cho web và realtime gateway.** Từ thư mục gốc, chạy:
+mysql_local() {
+  docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -u "$MYSQL_USER" "$MYSQL_DATABASE"'
+}
 
-   <pre><code>npm --prefix apps/web ci
-   npm --prefix apps/realtime-gateway ci</code></pre>
+(
+  set -e
+  mysql_local < "$db_dir/init-auth-data.sql"
+  while IFS= read -r script; do
+    mysql_local < "$script"
+  done < <(git ls-files "$db_dir/V*.sql" | LC_ALL=C sort)
+)
+```
 
-5. **Chạy realtime gateway.** Mở một terminal tại thư mục gốc. Gateway đọc file `.env` ở root, nhận sự kiện từ RabbitMQ và gửi thông báo đến web qua Socket.IO. Cổng mặc định là `3000`.
+[Xem các script dữ liệu mẫu](apps/api/src/main/resources/db) để bổ sung danh mục, thuộc tính, gian hàng và sản phẩm cho môi trường demo. Một số script có `TRUNCATE`. Đọc nội dung trước khi chạy và dành các script đó cho database demo riêng.
 
-   <pre><code>npm run dev:realtime</code></pre>
+### 4. Chạy gateway và web
 
-6. **Chạy frontend.** Mở terminal thứ hai tại thư mục gốc. Vite đọc file `.env` ở root.
+```bash
+npm --prefix apps/realtime-gateway ci
+npm --prefix apps/web ci
+```
 
-   <pre><code>npm run dev:web</code></pre>
+Mở hai terminal tại thư mục gốc:
 
-## 5. Cách sử dụng
+```bash
+npm run dev:realtime
+npm run dev:web
+```
 
-Mở web tại [localhost:5173](http://localhost:5173).
+Chạy mỗi lệnh trong một terminal riêng. Mở [web tại localhost:5173](http://localhost:5173). Gateway dùng cổng `3000`. Vite và gateway cùng đọc `.env` ở thư mục gốc. Nếu chạy ở cổng hoặc host khác, đặt `VITE_API_URL` và `VITE_NOTIFICATION_URL` tương ứng.
 
-- **Mua hàng:** Đăng nhập, tìm hoặc lọc sản phẩm, chọn biến thể nếu có rồi thêm vào giỏ. Chọn địa chỉ và phương thức thanh toán, sau đó đặt hàng. Theo dõi trạng thái trong **Đơn mua** và đánh giá sản phẩm sau khi đơn hoàn tất.
-- **Bán hàng:** Mở **Kênh người bán**, đăng ký gian hàng, thêm sản phẩm và nhập tồn kho. Khi có đơn, xử lý đơn trong trang quản lý và theo dõi doanh số trên dashboard.
-- **Quản trị:** Đăng nhập bằng tài khoản admin để quản lý gian hàng, người dùng, danh mục, quyền và phí hoa hồng.
+## Cấu hình tích hợp
 
-Tài liệu API có tại [Swagger UI](http://localhost:8080/api/v1/swagger-ui/index.html).
+- **SMTP và Google Sign-In** — điền `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `SMTP_AUTH_ENABLED` và `SMTP_STARTTLS_ENABLED` để gửi OTP đăng ký. Đặt `VITE_GOOGLE_CLIENT_ID` theo cấu hình OAuth của bạn để bật nút đăng nhập Google.
+- **Cloudinary** — đặt `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` và `CLOUDINARY_API_SECRET` ở backend để tải ảnh lên.
+- **Gemini** — đặt `GEMINI_API_KEY` ở backend để bật phần hiểu nhu cầu và đối chiếu thông số. Có thể chọn model qua `GEMINI_PRODUCT_ADVICE_MODEL`. Khi thiếu key hoặc dịch vụ gặp lỗi, tư vấn dùng bộ nhận diện theo quy tắc cho các câu hỏi cơ bản. FAQ theo vai trò dùng câu trả lời định sẵn và tra cấu hình hoa hồng theo quyền hiện có.
+- **Zalopay Sandbox** — dùng profile `dev` và cấu hình `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2`, `ZALOPAY_CALLBACK_URL` và `ZALOPAY_REDIRECT_URL`. Callback cần URL HTTPS để Zalopay truy cập. Cấu hình thời gian chờ thanh toán trong `app.order.expiration-ttl-ms`. [Cấu hình dev](apps/api/src/main/resources/application-dev.yml) · [Luồng thanh toán](apps/api/src/main/java/com/vlt/ecommerce/web/rest/PaymentController.java)
 
-## 6. Công nghệ sử dụng
+## Xem nhanh
 
-- **Frontend** — React, Vite, Redux Toolkit, React Router, Tailwind CSS, daisyUI.
-- **Backend API** — Java 21, Spring Boot, Spring Security, Spring Data JPA, Maven.
-- **Cơ sở dữ liệu, cache và lưu trữ ảnh** — MySQL 8, Flyway, Redis, Cloudinary.
-- **Messaging và realtime** — RabbitMQ, Node.js, Express, Socket.IO.
-- **Hạ tầng và CI** — Docker, Docker Compose, GitHub Actions.
+- Nhập **tai nghe** để tìm theo từ khóa hoặc **tai nghe dưới 500k** để mở tư vấn. Kết quả lấy từ dữ liệu có trong catalog của môi trường đang chạy.
+- Mở **Chat** ở góc dưới bên phải. Người mua có thể hỏi cách mở shop và phương thức thanh toán. Người bán có thể hỏi cách đăng sản phẩm và xử lý đơn. Admin có thể hỏi về tích hợp Zalopay.
+- Đặt hàng từ giỏ có nhiều gian hàng để thấy hệ thống tạo đơn riêng cho từng shop. Mở **Đơn mua** để xem trạng thái và chi tiết đơn.
+
+## Demo giao diện
+
+Hai GIF được ghi trực tiếp từ ứng dụng đang chạy với dữ liệu demo.
+
+### Tìm kiếm và lọc theo giá
+
+Tìm `tai nghe` rồi đặt giá tối đa 420.000đ để thu hẹp kết quả.
+
+![Demo tìm tai nghe và lọc sản phẩm đến 420.000đ](docs/images/demo-search-filter.gif)
+
+### Chọn biến thể sản phẩm
+
+Mở Sony WH-CH500, xem biến thể Outlet đã hết hàng, chọn biến thể Tiêu chuẩn để thấy giá và tồn kho tương ứng, rồi tăng số lượng.
+
+![Demo chọn biến thể Sony WH-CH500 và đổi số lượng](docs/images/demo-product-variant.gif)
+
+Ảnh sản phẩm trong hai GIF lấy từ Wikimedia Commons. [Tai nghe có mic — Richard Wheeler](https://commons.wikimedia.org/wiki/File:Headphones_with_Microphone.jpg) và [Bose QC25 — Florian Fuchs](https://commons.wikimedia.org/wiki/File:Bose_QuietComfort_25_Acoustic_Noise_Cancelling_Headphones_with_Carry_Case.jpg) dùng [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). [Sony WH-CH500 — Raimond Spekking](https://commons.wikimedia.org/wiki/File:Sony_WH-CH500-40869.jpg) và [Sony WI-XB400 — Jacek Halicki](https://commons.wikimedia.org/wiki/File:2023_S%C5%82uchawki_Sony_WI-XB400_%283%29.jpg) dùng [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Ảnh được đổi kích thước để hiển thị trong ứng dụng và GIF.
+
+### Tổng quan người bán
+
+![Dashboard người bán và thống kê đơn hàng](docs/images/seller_dashboard.png)
