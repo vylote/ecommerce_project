@@ -7,6 +7,8 @@ const widths = { sm: "max-w-sm", md: "max-w-md", lg: "max-w-lg", xl: "max-w-2xl"
 export default function Dialog({
   title,
   onClose,
+  open = true,
+  placement,
   size = "lg",
   busy = false,
   closeOnBackdrop = false,
@@ -18,11 +20,15 @@ export default function Dialog({
   const { t } = useI18n();
   const dialogRef = useRef(null);
   const titleId = useId();
-  const positionClassName = centered
-    ? "fixed left-1/2 top-1/2 right-auto bottom-auto m-0 -translate-x-1/2 -translate-y-1/2"
-    : "m-auto";
+  let positionClassName = "m-auto";
+  if (placement === "bottom-right") {
+    positionClassName = "fixed inset-auto bottom-4 right-4 m-0";
+  } else if (centered) {
+    positionClassName = "fixed left-1/2 top-1/2 right-auto bottom-auto m-0 -translate-x-1/2 -translate-y-1/2";
+  }
 
   useEffect(() => {
+    if (!open) return;
     const dialog = dialogRef.current;
     const previousFocus = document.activeElement;
     dialog.showModal();
@@ -32,10 +38,10 @@ export default function Dialog({
       if (dialog.open) dialog.close();
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [initialFocusRef]);
+  }, [initialFocusRef, open]);
 
   useEffect(() => {
-    if (!closeOnBackdrop || busy) return;
+    if (!open || !closeOnBackdrop || busy) return;
 
     const dialog = dialogRef.current;
     const dismissOnBackdrop = (event) => {
@@ -44,7 +50,7 @@ export default function Dialog({
 
     dialog.addEventListener("click", dismissOnBackdrop);
     return () => dialog.removeEventListener("click", dismissOnBackdrop);
-  }, [busy, closeOnBackdrop, onClose]);
+  }, [busy, closeOnBackdrop, onClose, open]);
 
   function requestClose() {
     if (!busy) onClose();

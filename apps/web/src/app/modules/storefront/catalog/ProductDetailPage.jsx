@@ -2,7 +2,7 @@ import { CART_UPDATED_EVENT } from "../../../shared/constants";
 import ProductGallery from "./components/ProductGallery";
 import QuantityStepper from "../../../shared/ui/QuantityStepper";
 import { useState, useEffect } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux"; // THÊM IMPORT NÀY
 import toast from "react-hot-toast"; // THÊM IMPORT NÀY
 import Navbar from "../../../shared/components/Navbar";
@@ -10,6 +10,8 @@ import api from "../../../config/api";
 
 export default function ProductDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const adviceVariantId = searchParams.get("variantId");
   const navigate = useNavigate();
   const { user } = useSelector((state) => state.auth); // Lấy thông tin user
 
@@ -48,16 +50,18 @@ export default function ProductDetailPage() {
         setReviewTotalPages(reviewRes.data.result.totalPages);
 
         // Nạp danh sách biến thể (từ prodData.variants hoặc gọi API variants)
-        if (prodData.variants && prodData.variants.length > 0) {
-          setVariants(prodData.variants);
-        } else {
+        let availableVariants = prodData.variants ?? [];
+        if (availableVariants.length === 0) {
           try {
             const varRes = await api.get(`/products/${id}/variants`);
-            setVariants(varRes.data.result || []);
+            availableVariants = varRes.data.result ?? [];
           } catch {
-            setVariants([]);
+            availableVariants = [];
           }
         }
+        setVariants(availableVariants);
+        setSelectedVariant(availableVariants.find((variant) => String(variant.id) === adviceVariantId) ?? null);
+        setVariantError(false);
 
         // Gọi API lấy danh sách sản phẩm của Shop để đếm số lượng
         if (prodData.shop?.id) {
@@ -83,7 +87,7 @@ export default function ProductDetailPage() {
       }
     };
     void fetchProductData();
-  }, [id]);
+  }, [id, adviceVariantId]);
 
   const loadReviews = async (pageToLoad, ratingToFilter = filterRating) => {
     try {

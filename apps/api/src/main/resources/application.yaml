@@ -64,6 +64,9 @@ springdoc:
 notification:
   service-url: ${NOTIFICATION_SERVICE_URL:}
 app:
+  product-advice:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_PRODUCT_ADVICE_MODEL:gemini-3.5-flash-lite}
   order:
     expiration-ttl-ms: 900000
   payment:

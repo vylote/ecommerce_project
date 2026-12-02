@@ -159,6 +159,7 @@ public class ProductServiceImpl implements ProductService {
     public PageResponse<ProductResponse> getAllProducts(ProductSearchRequest request) {
         ProductFilter filter = productFilterBuilder(request)
                 .shopId(request.shopId())
+                .matchCategoryName(true)
                 .status("ACTIVE")
                 .build();
 

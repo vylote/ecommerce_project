@@ -5,6 +5,8 @@ import { Loader2 } from "lucide-react";
 import { Toaster, toast } from "react-hot-toast";
 
 import { AppRoutes } from "./routes/AppRoutes";
+import SupportChatWidget from "./modules/storefront/product-advice/SupportChatWidget";
+import { ROLE_BUYER } from "./shared/constants";
 import { loginSuccess, logout, setInitialized } from "./config/store/slice/authSlice";
 import api from "./config/api";
 import { useNotification } from "./shared/hooks/useNotification.jsx";
@@ -72,6 +74,9 @@ function App() {
       <BrowserRouter>
         <Toaster position="bottom-right" reverseOrder={false} />
         <AppRoutes notifications={notifications} unreadCount={unreadCount} />
+        {user?.roles?.some((role) => role.name === ROLE_BUYER) && (
+          <SupportChatWidget key={user.id} user={user} audience="BUYER" />
+        )}
       </BrowserRouter>
     </I18nProvider>
   );

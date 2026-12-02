@@ -34,10 +34,9 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional
     public CategoryResponse create(CreateCategoryRequest request) {
-        if (categoryRepository.existsBySlug(request.getSlug())) {
+        if (Boolean.TRUE.equals(categoryRepository.existsBySlug(request.getSlug()))) {
             throw new AppException(ErrorCode.CATEGORY_SLUG_ALREADY_EXISTS);
         }
-
 
         Category newCategory = categoryMapper.toCategory(request);
         if (request.getParentId() != null) {
@@ -93,17 +92,14 @@ public class CategoryServiceImpl implements CategoryService {
             .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
 
         if (!category.getSlug().equals(request.getSlug()) &&
-            categoryRepository.existsBySlug(request.getSlug())) {
+            Boolean.TRUE.equals(categoryRepository.existsBySlug(request.getSlug()))) {
             throw new AppException(ErrorCode.CATEGORY_SLUG_ALREADY_EXISTS);
         }
 
-        if (request.getParentId() != null) {
-            if (!categoryRepository.existsById(request.getParentId())) {
-                throw new AppException(ErrorCode.PARENT_CATEGORY_NOT_FOUND);
-            }
-            if (request.getParentId().equals(id)) {
-                throw new AppException(ErrorCode.INVALID_HIERARCHY);
-            }
+        if (request.getParentId() != null && request.getParentId().equals(id)) {
+            throw new AppException(ErrorCode.INVALID_HIERARCHY);
+        } else if (request.getParentId() != null && !categoryRepository.existsById(request.getParentId())) {
+            throw new AppException(ErrorCode.PARENT_CATEGORY_NOT_FOUND);
         }
 
         categoryMapper.updateCategoryFromRequest(request, category);

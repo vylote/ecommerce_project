@@ -47,7 +47,7 @@ public class SpecificProduct {
     @JoinColumn(name = "product_id", nullable = false, foreignKey = @ForeignKey(name = "fk_specific_products_product"))
     private Product product;
 
-    @Column(name = "name", nullable = false, length = 255)
+    @Column(name = "name", nullable = false)
     private String name;
 
     @Column(name = "sku", nullable = false, length = 100)
