@@ -32,7 +32,13 @@ final class ProductSearchSpecification {
             }
             if (filter.keyword() != null) {
                 String pattern = "%" + filter.keyword() + "%";
-                predicates.add(builder.like(builder.lower(product.get("name")), builder.lower(builder.literal(pattern))));
+                var keyword = builder.lower(builder.literal(pattern));
+                Predicate byName = builder.like(builder.lower(product.get("name")), keyword);
+                if (filter.matchCategoryName()) {
+                    Predicate byCategory = builder.like(builder.lower(product.get("category").get("name")), keyword);
+                    byName = builder.or(byName, byCategory);
+                }
+                predicates.add(byName);
             }
             if (filter.minPrice() != null) {
                 predicates.add(builder.greaterThanOrEqualTo(product.get("price"), filter.minPrice()));

@@ -52,6 +52,7 @@ public interface CategoryMapper {
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "shops", ignore = true)
     @Mapping(target = "specificationTypes", ignore = true)
+    // TODO CATEGORY_UPDATE: Ánh xạ các trường chỉnh sửa vào entity hiện có.
     void updateCategoryFromRequest(CategoryRequest request, @MappingTarget Category category);
 
     @Named("idToCategory")

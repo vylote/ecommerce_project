@@ -1,5 +1,7 @@
 package com.vlt.ecommerce.service.impl;
 
+import java.util.Objects;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +16,7 @@ import com.vlt.ecommerce.service.exception.ErrorCode;
 import com.vlt.ecommerce.domain.Order;
 import com.vlt.ecommerce.domain.OrderItem;
 import com.vlt.ecommerce.domain.enumeration.OrderStatus;
+import com.vlt.ecommerce.domain.enumeration.ProductStatus;
 import com.vlt.ecommerce.repository.OrderRepository;
 import com.vlt.ecommerce.domain.Product;
 import com.vlt.ecommerce.service.ProductService;
@@ -57,11 +60,14 @@ public class ReviewServiceImpl implements ReviewService {
             throw new AppException(ErrorCode.INVALID_ORDER_STATUS);
         }
 
-        boolean productInOrder = order.getItems().stream()
-                .anyMatch(item -> item.getProduct().getId().equals(request.getProductId()));
-
-        if (!productInOrder) {
-            throw new AppException(ErrorCode.PRODUCT_NOT_IN_ORDER);
+        Product product = order.getItems().stream()
+                .map(OrderItem::getProduct)
+                .filter(Objects::nonNull)
+                .filter(itemProduct -> itemProduct.getId().equals(request.getProductId()))
+                .findFirst()
+                .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_IN_ORDER));
+        if (product.getStatus() == ProductStatus.DELETED) {
+            throw new AppException(ErrorCode.PRODUCT_NOT_FOUND);
         }
 
         boolean alreadyReviewed = reviewRepository.existsByBuyerIdAndOrderIdAndProductId(
@@ -75,11 +81,6 @@ public class ReviewServiceImpl implements ReviewService {
         review.setBuyer(buyer);
         review.setOrder(order);
 
-        Product product = order.getItems().stream()
-            .map(OrderItem::getProduct)
-            .filter(p -> p.getId().equals(request.getProductId()))
-            .findFirst()
-            .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_IN_ORDER));
         review.setProduct(product);
 
         Review savedReview = reviewRepository.save(review);

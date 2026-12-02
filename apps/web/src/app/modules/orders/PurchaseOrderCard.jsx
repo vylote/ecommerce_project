@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useI18n } from "../../../i18n";
 import ProductImage from "../../shared/components/ProductImage";
 import formatCurrency from "../../shared/utils/formatCurrency";
+import { canReviewOrderItem } from "./orderReviewEligibility";
 
 function parseDeliveryAddress(snapshot) {
   if (!snapshot) return null;
@@ -57,13 +58,12 @@ function OrderDetails({ order }) {
   );
 }
 
-export default function PurchaseOrderCard({ order, statusLabel, processing, onPay, onCancel, onComplete, onReview }) {
+export default function PurchaseOrderCard({ order, statusLabel, processing, onPay, onCancel, onComplete, onReview, onRepurchase, repurchasing }) {
   const { t, lang } = useI18n();
   const date = order.createdAt ? new Date(order.createdAt) : null;
   const placedAt = date && !Number.isNaN(date.getTime())
     ? date.toLocaleDateString(lang === "en" ? "en-GB" : "vi-VN")
     : null;
-  const repurchaseProduct = order.items?.find((item) => item.productId);
 
   return (
     <article className="overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm">
@@ -92,8 +92,8 @@ export default function PurchaseOrderCard({ order, statusLabel, processing, onPa
           const linkProps = item.productId ? { to: `/product/${item.productId}` } : {};
 
           return (
-            <li key={item.id}>
-              <ItemRow {...linkProps} className="group flex items-center gap-3 py-3.5 sm:gap-4">
+            <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5 sm:flex-nowrap">
+              <ItemRow {...linkProps} className="group flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto sm:gap-4">
                 <div className="size-14 shrink-0 overflow-hidden rounded-lg bg-base-200 sm:size-[4.5rem]">
                   <ProductImage src={item.productImageUrl} alt="" className="size-full object-cover" />
                 </div>
@@ -104,6 +104,24 @@ export default function PurchaseOrderCard({ order, statusLabel, processing, onPa
                 </div>
                 <span className="shrink-0 text-sm font-semibold tabular-nums">{formatCurrency(item.productPrice)}</span>
               </ItemRow>
+              {order.status === "COMPLETED" && (
+                <div className="ml-auto flex shrink-0 justify-end sm:min-w-28">
+                  {canReviewOrderItem(item) ? (
+                    <button
+                      type="button"
+                      onClick={() => onReview(order.id, item)}
+                      aria-label={`${t("order.rate")} ${item.productName}`}
+                      className="btn btn-outline btn-secondary btn-sm"
+                    >
+                      {t("order.rate")}
+                    </button>
+                  ) : (
+                    <span className="text-xs font-medium text-base-content/65">
+                      {t(item.reviewed ? "order.rated" : "order.review_unavailable")}
+                    </span>
+                  )}
+                </div>
+              )}
             </li>
           );
         })}
@@ -132,15 +150,15 @@ export default function PurchaseOrderCard({ order, statusLabel, processing, onPa
                 {t("order.received_order")}
               </button>
             )}
-            {order.status === "COMPLETED" && (
-              <button type="button" onClick={() => onReview(order)} disabled={order.reviewed} className="btn btn-secondary btn-sm">
-                {order.reviewed ? t("order.rated") : t("order.rate")}
-              </button>
-            )}
-            {order.status === "CANCELLED" && repurchaseProduct && (
-              <Link to={`/product/${repurchaseProduct.productId}`} className="btn btn-secondary btn-sm">
+            {order.status === "CANCELLED" && order.items?.some((item) => item.productId) && (
+              <button
+                type="button"
+                onClick={() => { void onRepurchase(order); }}
+                disabled={repurchasing}
+                className="btn btn-secondary btn-sm"
+              >
                 {t("order.repurchase")}
-              </Link>
+              </button>
             )}
           </div>
         </div>

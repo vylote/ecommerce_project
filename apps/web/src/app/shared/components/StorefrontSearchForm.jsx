@@ -2,16 +2,26 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "../../../i18n";
 
-export default function StorefrontSearchForm({ className }) {
+function searchMode(query) {
+  const normalized = query.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ", "d");
+  const asksForAdvice = /\b(tu van|goi y|nen mua|loai nao|phu hop|recommend|suggest|which|best for)\b/;
+  const hasBudget = /\b\d+(?:[.,]\d+)*\s*(?:k|m|nghin|ngan|trieu|tr|dong|d|vnd|million|thousand)\b|\b(?:duoi|toi da|ngan sach|under|below|budget|up to)\s*\d|\d[.,]\d{3}(?:\b|\s*₫)|\d\s*₫/;
+  return asksForAdvice.test(normalized) || hasBudget.test(normalized) ? "advice" : "";
+}
+
+export default function StorefrontSearchForm({ className = "" }) {
   const [keyword, setKeyword] = useState("");
   const navigate = useNavigate();
   const { t } = useI18n();
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (keyword.trim()) {
-      navigate(`/search?keyword=${encodeURIComponent(keyword.trim())}`);
-    }
+    const query = keyword.trim();
+    if (!query) return;
+    const params = new URLSearchParams({ keyword: query });
+    const mode = searchMode(query);
+    if (mode) params.set("mode", mode);
+    navigate(`/search?${params}`);
   };
 
   return (
@@ -19,6 +29,8 @@ export default function StorefrontSearchForm({ className }) {
       <input
         type="text"
         value={keyword}
+        aria-label={t("nav.search_placeholder")}
+        maxLength={500}
         onChange={(e) => setKeyword(e.target.value)}
         placeholder={t("nav.search_placeholder")}
         className="input join-item w-full bg-white text-base-content border-none focus:outline-none"
@@ -26,6 +38,7 @@ export default function StorefrontSearchForm({ className }) {
       <button
         type="submit"
         className="btn join-item bg-secondary hover:bg-secondary/90 border-none text-white px-6"
+        aria-label={t("nav.search_button")}
         title={t("nav.search_button")}
       >
         <svg

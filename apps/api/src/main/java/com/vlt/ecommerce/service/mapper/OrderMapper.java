@@ -43,6 +43,8 @@ public interface OrderMapper {
     @Mapping(target = "idempotencyKey", ignore = true)
     Order toOrder(OrderRequest request);
 
+    //Dùng được ngay mà không cần override, nếu muốn xử lí theo cách khác thì override
+    // TODO CHECKOUT: Khởi tạo phần Master và tạo idempotency key theo shop.
     default Order toShopOrder(OrderRequest request, User buyer, Shop shop) {
         Order order = toOrder(request);
         order.setBuyer(buyer);
@@ -51,6 +53,7 @@ public interface OrderMapper {
         if (request.getIdempotencyKey() != null) {
             order.setIdempotencyKey(request.getIdempotencyKey() + "-shop" + shop.getId());
         }
+        // tạo đơn hàng gồm các mặt hàng của shop nhưng ban đầu là rỗng
         order.setItems(new ArrayList<>());
         order.setTotalAmount(BigDecimal.ZERO);
         return order;

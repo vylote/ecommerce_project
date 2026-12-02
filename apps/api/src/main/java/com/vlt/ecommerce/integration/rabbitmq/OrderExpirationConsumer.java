@@ -4,16 +4,20 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 
 import com.vlt.ecommerce.config.Constants;
+import com.vlt.ecommerce.domain.Order;
 import com.vlt.ecommerce.domain.OrderItem;
 import com.vlt.ecommerce.domain.Payment;
 import com.vlt.ecommerce.domain.Payment.PaymentMethod;
 import com.vlt.ecommerce.domain.Payment.PaymentStatus;
 import com.vlt.ecommerce.domain.enumeration.OrderStatus;
 import com.vlt.ecommerce.domain.event.OrderStatusChangedEvent;
+import com.vlt.ecommerce.domain.event.ZalopayPaymentCreatedEvent;
 import com.vlt.ecommerce.config.properties.OrderProperties;
 import com.vlt.ecommerce.repository.OrderRepository;
 import com.vlt.ecommerce.repository.ProductRepository;
@@ -40,51 +44,60 @@ public class OrderExpirationConsumer {
     TransactionTemplate transactions;
     ZalopayPaymentService zalopayPaymentService;
 
-    @RabbitListener(queues = Constants.ORDER_CANCEL_QUEUE)
-    public void handleExpiredOrder(Long orderId) {
-        log.info("[RabbitMQ DLX] Nhận tín hiệu kiểm tra hết hạn cho đơn hàng #{}", orderId);
-
-        zalopayPaymentService.reconcilePending(orderId);
-        transactions.executeWithoutResult(transaction -> cancelIfExpired(orderId));
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void scheduleZalopayExpiration(ZalopayPaymentCreatedEvent event) {
+        try {
+            scheduleExpirationCheck(event.orderId());
+        } catch (RuntimeException exception) {
+            log.warn("Không thể lên lịch kiểm tra thanh toán ZaloPay cho đơn #{}", event.orderId(), exception);
+        }
     }
 
-    private void cancelIfExpired(Long orderId) {
-        orderRepository.findByIdForUpdate(orderId).ifPresent(order -> {
-            if (order.getStatus() == OrderStatus.PENDING) {
-                int ttlMs = orderProperties.expirationTtlMs();
-                Payment payment = order.getPayment();
-                if (payment != null && payment.getMethod() == PaymentMethod.ZALOPAY) {
-                    if (payment.getStatus() == PaymentStatus.PAID) return;
-                    if (payment.getStatus() == PaymentStatus.PENDING && payment.getGatewayOrderId() != null) {
-                        rabbitTemplate.convertAndSend(Constants.ORDER_DELAY_EXCHANGE, Constants.ORDER_DELAY_ROUTING_KEY,
-                                orderId, message -> {
-                                    message.getMessageProperties().setExpiration(String.valueOf(ttlMs));
-                                    return message;
-                                });
-                        return;
-                    }
-                }
-                String durationStr = (ttlMs < 60000)
-                        ? (ttlMs / 1000) + " giây"
-                        : (ttlMs < 3600000)
-                        ? (ttlMs / 60000) + " phút"
-                        : (ttlMs / 3600000) + " giờ";
-                log.info("[ORDER EXPIRATION] Don hang #{} da qua han cho thanh toan (TTL {}). Tien hanh tu dong huy va hoan kho!", orderId, durationStr);
-                order.setStatus(OrderStatus.CANCELLED);
+    @RabbitListener(queues = Constants.ORDER_CANCEL_QUEUE)
+    public void handleExpiredOrder(Long orderId) {
+        zalopayPaymentService.reconcilePending(orderId);
+        transactions.executeWithoutResult(transaction ->
+                orderRepository.findByIdForUpdate(orderId).ifPresent(this::cancelIfExpired));
+    }
 
-                for (OrderItem item : order.getItems()) {
-                    if (item.getSpecificProduct() != null) {
-                        specificProductRepository.incrementStock(item.getSpecificProduct().getId(), item.getQuantity());
-                    }
-                    productRepository.restoreStockAndDecrementSold(item.getProduct().getId(), item.getQuantity());
-                }
+    private void cancelIfExpired(Order order) {
+        Payment payment = order.getPayment();
+        if (order.getStatus() != OrderStatus.PENDING || payment == null || payment.getMethod() != PaymentMethod.ZALOPAY) {
+            return;
+        }
 
-                orderRepository.save(order);
-                eventPublisher.publishEvent(new OrderStatusChangedEvent(this, order.getId()));
-                log.info("[ORDER EXPIRATION] Da tu dong huy don hang #{} va hoan kho thanh cong qua RabbitMQ Dead Letter Queue!", orderId);
-            } else {
-                log.info("[ORDER EXPIRATION] Don hang #{} co trang thai {} (khong phai PENDING), bo qua huy tu dong.", orderId, order.getStatus());
+        PaymentStatus status = payment.getStatus();
+        if (status != PaymentStatus.PENDING && status != PaymentStatus.FAILED) {
+            return;
+        }
+        if (status == PaymentStatus.PENDING && payment.getGatewayOrderId() != null) {
+            // A gateway transaction may still succeed until ZaloPay confirms it has expired.
+            scheduleExpirationCheck(order.getId());
+            return;
+        }
+
+        payment.setStatus(PaymentStatus.FAILED);
+        order.setStatus(OrderStatus.CANCELLED);
+        for (OrderItem item : order.getItems()) {
+            if (item.getSpecificProduct() != null) {
+                specificProductRepository.incrementStock(item.getSpecificProduct().getId(), item.getQuantity());
             }
-        });
+            productRepository.restoreStockAndDecrementSold(item.getProduct().getId(), item.getQuantity());
+        }
+        orderRepository.save(order);
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(this, order.getId()));
+        log.info("Đã hủy đơn ZaloPay chưa thanh toán #{} và hoàn kho", order.getId());
+    }
+
+    private void scheduleExpirationCheck(Long orderId) {
+        int ttlMs = orderProperties.expirationTtlMs();
+        rabbitTemplate.convertAndSend(
+                Constants.ORDER_DELAY_EXCHANGE,
+                Constants.ORDER_DELAY_ROUTING_KEY,
+                orderId,
+                message -> {
+                    message.getMessageProperties().setExpiration(String.valueOf(ttlMs));
+                    return message;
+                });
     }
 }

@@ -75,6 +75,7 @@ public class CategoryController {
                 .build();
     }
 
+    // TODO CATEGORY_UPDATE: Quyền và dữ liệu đầu vào của PUT /categories/{id}.
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('CATEGORY_UPDATE')")
     public ApiResponse<CategoryResponse> update(@RequestBody @Valid CategoryRequest request, @PathVariable Long id) {

@@ -16,6 +16,7 @@ import com.vlt.ecommerce.service.mapper.CartMapper;
 import com.vlt.ecommerce.service.exception.AppException;
 import com.vlt.ecommerce.service.exception.ErrorCode;
 import com.vlt.ecommerce.domain.Product;
+import com.vlt.ecommerce.domain.enumeration.ProductStatus;
 import com.vlt.ecommerce.domain.SpecificProduct;
 import com.vlt.ecommerce.repository.ProductRepository;
 import com.vlt.ecommerce.repository.SpecificProductRepository;
@@ -55,6 +56,10 @@ public class CartServiceImpl implements CartService {
 
         Product product = productRepository.findById(request.getProductId())
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
+
+        if (product.getStatus() != ProductStatus.ACTIVE) {
+            throw new AppException(ErrorCode.PRODUCT_NOT_FOUND);
+        }
 
         if (product.getShop().getSeller().getId().equals(user.getId())) {
             throw new AppException(ErrorCode.CANNOT_BUY_OWN_PRODUCT);

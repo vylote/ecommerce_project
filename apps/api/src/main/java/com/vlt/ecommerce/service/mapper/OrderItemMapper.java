@@ -22,10 +22,13 @@ public interface OrderItemMapper {
     @Mapping(target = "variantName", source = "specificProduct.name")
     @Mapping(target = "shopId", source = "shop.id")
     @Mapping(target = "productImageUrl", source = "productImageUrl")
+    @Mapping(target = "reviewed", ignore = true)
+    @Mapping(target = "reviewable", ignore = true)
     OrderItemResponse toOrderItemResponse(OrderItem orderItem);
 
     List<OrderItemResponse> toOrderItemResponses(List<OrderItem> orderItems);
 
+    // TODO CHECKOUT: Tạo dòng Detail, chọn đơn giá và tính thành tiền.
     default OrderItem toOrderItem(Order order, CartItem cartItem) {
         Product product = cartItem.getProduct();
         SpecificProduct variant = cartItem.getSpecificProduct();

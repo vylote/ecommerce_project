@@ -9,6 +9,7 @@ public record ProductFilter(
         Long categoryId,
         Long shopId,
         String keyword,
+        boolean matchCategoryName,
         BigDecimal minPrice,
         BigDecimal maxPrice,
         Double minRating,

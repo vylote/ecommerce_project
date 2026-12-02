@@ -17,6 +17,7 @@ import com.vlt.ecommerce.service.PaymentService;
 import com.vlt.ecommerce.service.ZalopayPaymentService;
 import com.vlt.ecommerce.service.mapper.PaymentMapper;
 import com.vlt.ecommerce.domain.event.PaymentSuccessEvent;
+import com.vlt.ecommerce.domain.event.ZalopayPaymentCreatedEvent;
 import com.vlt.ecommerce.service.exception.AppException;
 import com.vlt.ecommerce.service.exception.ErrorCode;
 import com.vlt.ecommerce.domain.Order;
@@ -70,7 +71,11 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setOrder(order);
         payment.setAmount(order.getTotalAmount());
         payment.setMethod(request.getMethod());
-        return paymentMapper.toPaymentResponse(paymentRepository.save(payment));
+        Payment savedPayment = paymentRepository.save(payment);
+        if (savedPayment.getMethod() == PaymentMethod.ZALOPAY && savedPayment.getStatus() == PaymentStatus.PENDING) {
+            eventPublisher.publishEvent(new ZalopayPaymentCreatedEvent(orderId));
+        }
+        return paymentMapper.toPaymentResponse(savedPayment);
     }
 
     @Override

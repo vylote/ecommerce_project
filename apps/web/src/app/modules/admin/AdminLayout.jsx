@@ -1,3 +1,4 @@
+import SupportChatWidget from "../storefront/product-advice/SupportChatWidget";
 import useDismissiblePopover from "../../shared/hooks/useDismissiblePopover";
 import usePortalLogout from "../../shared/hooks/usePortalLogout";
 import {Outlet, Link, useLocation} from 'react-router-dom';
@@ -110,6 +111,7 @@ export default function AdminLayout() {
 
                 <main className="flex-1 min-w-0">
                     <Outlet/>
+                    <SupportChatWidget user={user} audience="ADMIN" />
                 </main>
             </div>
         </div>

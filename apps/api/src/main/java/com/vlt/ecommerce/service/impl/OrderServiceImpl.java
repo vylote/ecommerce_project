@@ -4,17 +4,16 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.vlt.ecommerce.domain.Order;
 import com.vlt.ecommerce.domain.OrderItem;
 import com.vlt.ecommerce.domain.enumeration.OrderStatus;
+import com.vlt.ecommerce.domain.enumeration.ProductStatus;
 import com.vlt.ecommerce.service.OrderService;
 import com.vlt.ecommerce.config.Constants;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -29,11 +28,11 @@ import com.vlt.ecommerce.service.dto.response.PageResponse;
 import com.vlt.ecommerce.domain.event.OrderStatusChangedEvent;
 import com.vlt.ecommerce.service.exception.AppException;
 import com.vlt.ecommerce.service.exception.ErrorCode;
-import com.vlt.ecommerce.config.properties.OrderProperties;
 import com.vlt.ecommerce.domain.CartItem;
 import com.vlt.ecommerce.repository.CartItemRepository;
 import com.vlt.ecommerce.service.CommissionCalculator;
 import com.vlt.ecommerce.service.dto.request.OrderRequest;
+import com.vlt.ecommerce.service.dto.response.OrderItemResponse;
 import com.vlt.ecommerce.service.dto.response.OrderResponse;
 import com.vlt.ecommerce.service.mapper.OrderItemMapper;
 import com.vlt.ecommerce.service.mapper.OrderMapper;
@@ -45,6 +44,7 @@ import com.vlt.ecommerce.domain.SpecificProduct;
 import com.vlt.ecommerce.repository.ProductRepository;
 import com.vlt.ecommerce.repository.SpecificProductRepository;
 import com.vlt.ecommerce.repository.ReviewRepository;
+import com.vlt.ecommerce.repository.projection.OrderItemReviewState;
 import com.vlt.ecommerce.domain.Shop;
 import com.vlt.ecommerce.repository.ShopRepository;
 import com.vlt.ecommerce.domain.Address;
@@ -79,9 +79,8 @@ public class OrderServiceImpl implements OrderService {
     OrderItemMapper orderItemMapper;
     ObjectMapper objectMapper;
     ApplicationEventPublisher eventPublisher;
-    RabbitTemplate rabbitTemplate;
-    OrderProperties orderProperties;
 
+    // TODO CHECKOUT: Transaction tạo các đơn và xóa dòng giỏ hàng đã đặt.
     @Override
     @Transactional
     public List<OrderResponse> createOrders(OrderRequest request) {
@@ -93,22 +92,23 @@ public class OrderServiceImpl implements OrderService {
         return orderMapper.toOrderResponses(createdOrders);
     }
 
+    // TODO CHECKOUT: Quy tắc tách giỏ hàng thành một đơn cho mỗi shop.
     private List<Order> createOrdersByShop(OrderRequest request, User buyer, List<CartItem> cartItems) {
         String addressSnapshot = snapshotShippingAddress(request.getAddressId(), buyer.getId());
         Map<Long, List<CartItem>> itemsByShop = cartItems.stream()
                 .collect(Collectors.groupingBy(item -> item.getProduct().getShop().getId()));
 
         List<Order> createdOrders = new ArrayList<>();
-        for (Map.Entry<Long, List<CartItem>> shopItems : itemsByShop.entrySet()) {
-            Shop shop = shopRepository.findById(shopItems.getKey())
-                    .orElseThrow(() -> new AppException(ErrorCode.SHOP_NOT_FOUND));
+        for (List<CartItem> shopItems : itemsByShop.values()) {
+            Shop shop = shopItems.getFirst().getProduct().getShop();
             Order order = orderMapper.toShopOrder(request, buyer, shop);
             order.setAddressSnapshot(addressSnapshot);
-            createdOrders.add(placeShopOrder(order, shopItems.getValue()));
+            createdOrders.add(placeShopOrder(order, shopItems));
         }
         return createdOrders;
     }
 
+    // TODO CHECKOUT: Kiểm tra các dòng đã chọn thuộc giỏ của người mua.
     private List<CartItem> findSelectedCartItems(List<Long> cartItemIds, Long buyerId) {
         List<CartItem> cartItems = cartItemRepository.findAllByIdInAndBuyerId(cartItemIds, buyerId);
         if (cartItems.isEmpty() || cartItems.size() != cartItemIds.size()) {
@@ -117,6 +117,7 @@ public class OrderServiceImpl implements OrderService {
         return cartItems;
     }
 
+    // TODO CHECKOUT: Kiểm tra quyền dùng địa chỉ và lưu bản chụp địa chỉ nhận hàng.
     private String snapshotShippingAddress(Long addressId, Long buyerId) {
         Address address = addressRepository.findById(addressId)
                 .orElseThrow(() -> new AppException(ErrorCode.ADDRESS_NOT_FOUND));
@@ -132,6 +133,7 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
+    // TODO CHECKOUT: Lưu đơn Master–Detail và tính tổng tiền từng shop.
     private Order placeShopOrder(Order order, List<CartItem> cartItems) {
         BigDecimal totalAmount = BigDecimal.ZERO;
         for (CartItem cartItem : cartItems) {
@@ -144,10 +146,10 @@ public class OrderServiceImpl implements OrderService {
         order.setTotalAmount(totalAmount);
         Order savedOrder = orderRepository.save(order);
         eventPublisher.publishEvent(new OrderStatusChangedEvent(this, savedOrder.getId()));
-        sendOrderExpirationSchedule(savedOrder.getId());
         return savedOrder;
     }
 
+    // TODO CHECKOUT: Trừ tồn kho có điều kiện và báo lỗi khi không đủ hàng.
     private void reserveStock(CartItem cartItem) {
         SpecificProduct variant = cartItem.getSpecificProduct();
         int quantity = cartItem.getQuantity();
@@ -156,33 +158,6 @@ public class OrderServiceImpl implements OrderService {
         }
         if (productRepository.decrementStockAndIncrementSold(cartItem.getProduct().getId(), quantity) == 0) {
             throw new AppException(ErrorCode.OUT_OF_STOCK);
-        }
-    }
-
-    private void sendOrderExpirationSchedule(Long orderId) {
-        int orderExpirationTtlMs = orderProperties.expirationTtlMs();
-        try {
-            rabbitTemplate.convertAndSend(
-                    Constants.ORDER_DELAY_EXCHANGE,
-                    Constants.ORDER_DELAY_ROUTING_KEY,
-                    orderId,
-                    message -> {
-                        message.getMessageProperties().setExpiration(String.valueOf(orderExpirationTtlMs));
-                        return message;
-                    }
-            );
-            String durationLabel;
-            if (orderExpirationTtlMs < TimeUnit.MINUTES.toMillis(1)) {
-                durationLabel = TimeUnit.MILLISECONDS.toSeconds(orderExpirationTtlMs) + " giây";
-            } else if (orderExpirationTtlMs < TimeUnit.HOURS.toMillis(1)) {
-                durationLabel = TimeUnit.MILLISECONDS.toMinutes(orderExpirationTtlMs) + " phút";
-            } else {
-                durationLabel = TimeUnit.MILLISECONDS.toHours(orderExpirationTtlMs) + " giờ";
-            }
-            log.info("Đã lên lịch tự động hủy đơn hàng #{} sau {} qua RabbitMQ TTL",
-                    orderId, durationLabel);
-        } catch (Exception e) {
-            log.warn("Không thể lên lịch tự động hủy cho đơn hàng #{}: {}", orderId, e.getMessage());
         }
     }
 
@@ -251,7 +226,9 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(OrderStatus.COMPLETED);
         commissionCalculator.calculateCommission(order);
         eventPublisher.publishEvent(new OrderStatusChangedEvent(this, order.getId()));
-        return orderMapper.toOrderResponse(order);
+        OrderResponse response = orderMapper.toOrderResponse(order);
+        applyItemReviewStates(List.of(response));
+        return response;
     }
 
     @Override
@@ -269,13 +246,33 @@ public class OrderServiceImpl implements OrderService {
 
         List<OrderResponse> content = orderMapper.toOrderResponses(orderPage.getContent());
 
-        if (!content.isEmpty()) {
-            List<Long> orderIds = content.stream().map(OrderResponse::getId).toList();
-            Set<Long> reviewedOrderIds = reviewRepository.findReviewedOrderIds(orderIds);
-            content.forEach(order -> order.setReviewed(reviewedOrderIds.contains(order.getId())));
+        applyItemReviewStates(content);
+        return PageResponse.of(orderPage, content);
+    }
+
+    private void applyItemReviewStates(List<OrderResponse> orders) {
+        if (orders.isEmpty()) {
+            return;
         }
 
-        return PageResponse.of(orderPage, content);
+        List<Long> orderIds = orders.stream().map(OrderResponse::getId).toList();
+        Map<Long, OrderItemReviewState> statesByItemId = reviewRepository
+                .findOrderItemReviewStates(orderIds, ProductStatus.DELETED)
+                .stream()
+                .collect(Collectors.toMap(OrderItemReviewState::getItemId, Function.identity()));
+
+        for (OrderResponse order : orders) {
+            boolean completed = OrderStatus.COMPLETED.name().equals(order.getStatus());
+            boolean hasReview = false;
+            for (OrderItemResponse item : order.getItems()) {
+                OrderItemReviewState state = statesByItemId.get(item.getId());
+                boolean reviewed = state != null && state.getReviewed();
+                item.setReviewed(reviewed);
+                item.setReviewable(completed && !reviewed && state != null && state.getProductAvailable());
+                hasReview |= reviewed;
+            }
+            order.setReviewed(hasReview);
+        }
     }
 
     @Override
